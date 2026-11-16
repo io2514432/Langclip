@@ -45,6 +45,7 @@ import verify
 from store import DATA, storage
 import feats
 import logs
+import autosync
 
 # APP_MODE=public → 공개 서버. 쓰기(등록·삭제·싱크·음원) 라우트를 아예 등록하지 않는다.
 APP_MODE = os.getenv("APP_MODE", "admin").strip().lower()
@@ -651,14 +652,14 @@ def del_video(vid: str, request: Request):
 @app.patch("/api/videos/{vid}/segments/{idx}")
 def patch_segment(vid: str, idx: int, payload: dict, request: Request):
     require_admin(request)
-    """문장 start/end/speak_end/text 수정 — 싱크 미세조정 UI가 이 엔드포인트를 쓴다."""
+    """문장 start/end/text 수정 — ±0.1s 미세조정 UI가 이 엔드포인트를 쓴다."""
     d = db()
     v = d["videos"].get(vid) or get_video(vid)
     if not (0 <= idx < len(v["segs"])):
         raise HTTPException(404, "문장을 찾을 수 없습니다")
     s = v["segs"][idx]
     prev = {"start": s["start"], "end": s["end"], "text": s.get("text", "")}
-    for k in ("start", "end", "speak_end"):
+    for k in ("start", "end"):
         if payload.get(k) is not None:
             s[k] = round(max(0.0, float(payload[k])), 3)
     if payload.get("text") is not None:
@@ -671,9 +672,6 @@ def patch_segment(vid: str, idx: int, payload: dict, request: Request):
         s["ko"] = str(payload["ko"])[:300]
     if s["end"] <= s["start"]:
         raise HTTPException(422, "종료 시간은 시작보다 뒤여야 합니다")
-    # 문장끝(speak_end)은 [start, end] 안에 있어야 한다 - 넘김점(end)과 같아지는 것은 허용
-    if s.get("speak_end") is not None:
-        s["speak_end"] = round(min(max(s["speak_end"], s["start"]), s["end"]), 3)
     d["videos"][vid] = v
     save_db(d)
     return {"ok": True, "seg": s, "prev": prev, "dur": round(s["end"] - s["start"], 3)}
@@ -692,7 +690,7 @@ def get_script(vid: str):
 
 @app.patch("/api/videos/{vid}/segs")
 def patch_segs(vid: str, payload: dict, request: Request):
-    """문장(자막)을 직접 수정한다. 영어/한국어/시작·종료/문장끝(speak_end) 시간을 바꾼다."""
+    """문장(자막)을 직접 수정한다. 영어/한국어/시작·종료 시간만 바꾼다."""
     require_admin(request)
     items = payload.get("segs")
     if not isinstance(items, list) or not items:
@@ -708,17 +706,13 @@ def patch_segs(vid: str, payload: dict, request: Request):
         try:
             st = round(float(it.get("start", base.get("start", 0.0))), 3)
             en_t = round(float(it.get("end", base.get("end", 0.0))), 3)
-            sp = it.get("speak_end", base.get("speak_end"))
-            if sp is not None:
-                sp = round(float(sp), 3)
-                sp = min(max(sp, st), en_t)
         except (TypeError, ValueError):
             raise HTTPException(422, f"{i + 1}번 문장의 시간 형식이 올바르지 않습니다")
         if st < 0 or en_t <= st:
             raise HTTPException(422, f"{i + 1}번 문장의 종료 시간이 시작보다 뒤여야 합니다")
         if not en:
             raise HTTPException(422, f"{i + 1}번 문장의 영어가 비어 있습니다")
-        out.append({**base, "en": en, "ko": ko, "start": st, "end": en_t, **({"speak_end": sp} if sp is not None else {})})
+        out.append({**base, "en": en, "ko": ko, "start": st, "end": en_t})
     out.sort(key=lambda x: x["start"])
     v["segs"] = out
     if "n" in v:
@@ -1207,6 +1201,61 @@ def sync_apply(payload: dict, request: Request):
             "markdown": script_md.serialize(v.get("title", ""), v.get("yt", ""), segs,
                                             float(v.get("duration") or 0))}
 
+
+
+# ---- 자동 싱크 (v8.14.35: espeak-ng + MFCC + DTW)
+@app.post("/api/sync/auto-align")
+def sync_auto_align(payload: dict, request: Request):
+    require_admin(request)
+    """대본 문장 + 등록된 음원 → MFCC·DTW 정렬로 문장 시작/끝을 찾는다."""
+    text = str(payload.get("text") or "")
+    lang = str(payload.get("lang") or "en")
+    aid = str(payload.get("audio_id") or "")
+    offset = float(payload.get("offset") or 0.0)
+    items = synclib.split_transcript(text, bool(payload.get("split_sentences", True)))
+    if not items:
+        raise HTTPException(422, "문장을 찾지 못했습니다. 한 줄에 한 문장씩 넣어주세요.")
+    d = db()
+    a = d["audios"].get(aid)
+    if not a or not a.get("key") or not storage.exists(a["key"]):
+        raise HTTPException(409, "음원 파일을 찾을 수 없습니다")
+    res = autosync.align_sentences(items, a["key"], offset, lang)
+    if not res.get("ok"):
+        raise HTTPException(503, res.get("error") or "자동 정렬 실패")
+    return res
+
+
+@app.post("/api/videos/{vid}/auto-sync")
+def video_auto_sync(vid: str, payload: dict, request: Request):
+    require_admin(request)
+    """등록된 영상의 문장 위치를 연결된 음원에서 다시 찾는다. apply=true 면 저장."""
+    d = db()
+    v = d["videos"].get(vid) or get_video(vid)
+    au = _feats_audio(v, d)
+    if not au or not au.get("key") or not storage.exists(au["key"]):
+        raise HTTPException(409, "이 영상에 연결된 음원이 없습니다")
+    a = d["audios"].get(v.get("audio_id") or "") or {}
+    offset = float(a.get("offset") or 0.0)
+    items = [{"en": (s.get("en") or s.get("text") or ""), "ko": s.get("ko", "")}
+             for s in (v.get("segs") or [])]
+    if not items:
+        raise HTTPException(422, "문장이 없습니다")
+    res = autosync.align_sentences(items, au["key"], offset, v.get("lang") or "en")
+    if not res.get("ok"):
+        raise HTTPException(503, res.get("error") or "자동 정렬 실패")
+    if payload.get("apply"):
+        cur = v.get("segs") or []
+        out = []
+        for i, it in enumerate(res["sentences"]):
+            base = cur[i] if i < len(cur) else {}
+            out.append({**base, "en": it["en"], "ko": it["ko"],
+                        "start": it["start"], "end": it["end"]})
+        out.sort(key=lambda x: x["start"])
+        v["segs"] = out
+        d["videos"][vid] = v
+        save_db(d)
+        res["applied"] = True
+    return res
 
 
 # ---- 학습 완료 검증 (3단계)

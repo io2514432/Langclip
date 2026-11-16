@@ -10,6 +10,7 @@
     url: "", title: "", items: [], bounds: [],
     sentences: [], player: null, ready: false, speed: 1,
     clock: 0, finished: false, need: 0,
+    uploadedAid: "", durFixed: 0,
   };
 
   const fmtT = (t) => {
@@ -181,6 +182,7 @@
   }
 
   function duration() {
+    if (ST.durFixed) return ST.durFixed;
     let d = 0;
     try { d = ST.player.getDuration() || 0; } catch {}
     return d > 0 ? Math.round(d * 100) / 100 : 0;
@@ -292,7 +294,14 @@
         sentences: ST.sentences, markdown: $("#sync-md").value,
         duration: duration(),
       });
-      try { if (window.attachAddAudio) await window.attachAddAudio(r.video.id); }
+      try {
+        if (ST.uploadedAid) {
+          await App().jsonPost(`/api/videos/${r.video.id}/link-audio`, {
+            audio_id: ST.uploadedAid,
+            offset: Number(($("#ad-offset") || {}).value) || 0,
+          });
+        } else if (window.attachAddAudio) await window.attachAddAudio(r.video.id);
+      }
       catch (e) { toast("원본 음성 연결 실패: " + e.message, 5200); }
       $("#sheet-sync-review").hidden = true;
       toast(`저장 완료 · 문장 ${r.segs.length}개`, 3000);
@@ -331,8 +340,9 @@
     return 0;
   }
 
-  /* 자동 싱크: 영상 길이를 문장 수로 균등 분배한다. 정확도는 낮으므로
-     저장 후 학습 플레이어에서 '자막 밀기'로 다듬는 것을 전제로 한다. */
+  /* 자동 싱크 (v8.14.35): 음성 파일이 첨부되어 있으면 서버에서
+     espeak-ng + MFCC + DTW 로 실제 문장 위치를 찾고, 없으면 종전처럼
+     영상 길이를 문장 수로 균등 분배한다. 둘 다 저장 후 미세조정 전제. */
   async function auto(opts) {
     const url = (opts.url || "").trim();
     const text = opts.text || "";
@@ -348,9 +358,44 @@
       ST.url = url; ST.title = title; ST.items = r.items;
       ST.bounds = []; ST.finished = false;
       ST.need = r.items.length > 1 ? r.items.length - 1 : 1;
+      ST.uploadedAid = ""; ST.durFixed = 0;
+
+      const fin = $("#ad-file"), on = $("#ad-audio-on");
+      const file = (on && on.checked && fin && fin.files && fin.files[0]) ? fin.files[0] : null;
       const sheet = $("#sheet-add"); if (sheet) sheet.hidden = true;
       show("s-sync");
       const te = $("#sync-title"); if (te) te.textContent = title || "자동 싱크";
+
+      if (file) {
+        if (!$("#ad-ok") || !$("#ad-ok").checked)
+          throw new Error("원본 음성 권리 확인에 체크해주세요");
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        fd.append("title", (title || file.name || "").slice(0, 80));
+        fd.append("offset", String(Number(($("#ad-offset") || {}).value) || 0));
+        fd.append("source", ($("#ad-source") || {}).value || "owned");
+        fd.append("license", "자동 싱크에서 등록");
+        const up = await fetch("/api/audios", { method: "POST", body: fd, credentials: "same-origin" });
+        if (!up.ok) throw new Error("음성 업로드 실패 (" + up.status + ")");
+        const au = await up.json();
+        const al = await App().jsonPost("/api/sync/auto-align", {
+          text, split_sentences: true,
+          lang: (($("#sy-lang") || {}).value || "en"),
+          audio_id: au.id, offset: au.offset || 0,
+        });
+        ST.sentences = al.sentences || [];
+        ST.durFixed = al.duration || 0;
+        ST.bounds = ST.sentences.slice(0, Math.max(0, ST.sentences.length - 1)).map((s) => s.end);
+        ST.need = ST.bounds.length || 1;
+        if (al.warnings && al.warnings.length)
+          toast("일부 문장은 정렬 신뢰도가 낮습니다 · 미세조정 후 저장하세요", 5000);
+        else
+          toast(`음성에서 문장 위치를 찾았습니다 · ${(al.duration || 0).toFixed(1)}초`, 4200);
+        render();
+        openReview();
+        return;
+      }
+
       render();
       await mount(url);
       const dur = await waitDuration(9000);

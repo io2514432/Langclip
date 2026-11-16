@@ -44,6 +44,16 @@ function vdur() {
   try { return (S.player && S.player.getDuration) ? (S.player.getDuration() || 0) : 0; } catch { return 0; }
 }
 
+/* 자막 전환은 각 문장이 "시작"될 때 일어난다 - 마지막으로 시작한 문장이 현재 문장.
+   문장 끝점(end)은 독립적이라 다음 문장 시작 전 공백이 있어도 자막은 유지된다. */
+function segAt(t) {
+  const segs = (S.cur && S.cur.segs) || [];
+  for (let k = segs.length - 1; k >= 0; k--) {
+    if (t >= segs[k].start - 0.06) return k;
+  }
+  return -1;
+}
+
 function bindScrub() {
   const bar = document.querySelector(".vprog");
   if (!bar || bar._scrub) return;
@@ -68,7 +78,7 @@ function bindScrub() {
     if (!bar.classList.contains("drag")) return;
     bar.classList.remove("drag");
     const t = (() => { try { return S.player.getCurrentTime() || 0; } catch { return 0; } })();
-    const i = (S.cur.segs || []).findIndex((x) => t >= x.start - 0.06 && t < x.end);
+    const i = segAt(t);
     if (i >= 0) selectSeg(i, true);
   };
   bar.addEventListener("pointerup", end);
@@ -115,15 +125,15 @@ function onTick() {
 
   // 오늘 학습(Stage 1): 문장 끝을 지나친 순간 = 그 문장을 끝까지 들은 것
   // (문장 전환으로 S.seg 가 바뀌기 전에 판정해야 한다)
-  if (playing && S.seg && t >= (S.seg.speak_end || S.seg.end) - 0.12) markListen(S.idx);
+  if (playing && S.seg && t >= S.seg.end - 0.12) markListen(S.idx);
   if (S.cur.segs.length && dur > 0 && (t >= dur - 0.6 || state === 0)) {
     markListen(S.cur.segs.length - 1);
   }
 
   if (S.repeat && S.seg) {
-    if (t >= (S.seg.speak_end || S.seg.end) - 0.04) { try { S.player.seekTo(S.seg.start, true); } catch {} }
+    if (t >= S.seg.end - 0.04) { try { S.player.seekTo(S.seg.start, true); } catch {} }
   } else {
-    const i = S.cur.segs.findIndex((x) => t >= x.start - 0.06 && t < x.end);
+    const i = segAt(t);
     if (i >= 0 && i !== S.idx) selectSeg(i, true);
   }
 
@@ -232,7 +242,7 @@ function togglePlay() {
   let t = 0;
   try { t = S.player.getCurrentTime() || 0; } catch (e) {}
   const seg = S.seg;
-  if (seg && t > seg.start + 0.06 && t < (seg.speak_end || seg.end) - 0.03) {
+  if (seg && t > seg.start + 0.06 && t < seg.end - 0.03) {
     try { S.player.playVideo(); } catch (e) {}
     setPlayBtn(true);
     return;
