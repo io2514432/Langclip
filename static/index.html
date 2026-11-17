@@ -7,7 +7,7 @@
 <title>Langclip — 문장별 셰도잉</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237BD8FF'/%3E%3Cstop offset='1' stop-color='%230EA5E9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16 5.6c7.4 0 13.3 4.6 13.3 10.4S23.4 26.4 16 26.4c-1.3 0-2.6-.14-3.8-.41l-5.2 2.3 1.2-5c-2.8-1.9-4.6-4.6-4.6-7.7C3.6 9.9 8.6 5.6 16 5.6z' fill='url(%23g)'/%3E%3Ccircle cx='12.2' cy='16.2' r='1.8' fill='%23fff'/%3E%3Ccircle cx='19.8' cy='16.2' r='1.8' fill='%23fff'/%3E%3Cpath d='M13.7 19.9q2.3 2 4.6 0' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.35" />
+<link rel="stylesheet" href="/style.css?v=8.14.36" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -552,34 +552,28 @@
         <label class="field"><span>제목 <em id="sy-title-state"></em></span>
           <input id="sy-title" placeholder="주소를 넣으면 자동으로 채워집니다" maxlength="80" /></label>
         <label class="field"><span>한국어 스크립트</span>
-          <textarea id="sy-ko" spellcheck="false" placeholder="라떼 한 잔 주세요.
-네, 어떤 사이즈로 드릴까요?"></textarea></label>
+          <textarea id="sy-ko" spellcheck="false"></textarea></label>
 
         <label class="field"><span>학습 언어</span>
           <select id="sy-lang"></select></label>
 
         <label class="field"><span>학습 언어 스크립트</span>
-          <textarea id="sy-text" spellcheck="false" placeholder="Un café con leche, por favor.
-¿Qué tamaño quiere?"></textarea></label>
+          <textarea id="sy-text" spellcheck="false"></textarea></label>
 
         <div class="ad-box" id="ad-audio-box" hidden>
-          <label class="check"><input type="checkbox" id="ad-audio-on" />
-            원본 음성도 함께 등록 (선택)</label>
-          <div id="ad-audio-body" hidden>
-            <label class="field"><span>음성 파일</span>
-              <input type="file" id="ad-file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.opus,.flac,.aac" /></label>
-            <div class="field-row">
-              <label class="field"><span>오프셋 (초)</span>
-                <input id="ad-offset" type="number" step="0.1" value="0" /></label>
-              <label class="field"><span>권리</span>
-                <select id="ad-source">
-                  <option value="owned">직접 녹음·제작</option>
-                  <option value="licensed">사용 허락 받음</option>
-                </select></label>
-            </div>
-            <label class="check"><input type="checkbox" id="ad-ok" />
-              위 음원의 권리를 보유했거나 사용 허락을 받았습니다</label>
+          <label class="field"><span>음성 파일 (필수)</span>
+            <input type="file" id="ad-file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.opus,.flac,.aac" /></label>
+          <div class="field-row">
+            <label class="field"><span>오프셋 (초)</span>
+              <input id="ad-offset" type="number" step="0.1" value="0" /></label>
+            <label class="field"><span>권리</span>
+              <select id="ad-source">
+                <option value="owned">직접 녹음·제작</option>
+                <option value="licensed">사용 허락 받음</option>
+              </select></label>
           </div>
+          <label class="check"><input type="checkbox" id="ad-ok" />
+            위 음원의 권리를 보유했거나 사용 허락을 받았습니다</label>
         </div>
 
         <div class="add-actions">
@@ -587,7 +581,6 @@
           <button class="btn ghost" id="btn-sync-start">싱크 맞추기</button>
           <button class="btn ghost" id="btn-auto-sync">자동 싱크</button>
         </div>
-        <button class="btn text" data-close>닫기</button>
       </div>
     </div>
 
@@ -807,11 +800,11 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.35"></script>
-<script src="/player.js?v=8.14.35"></script>
-<script src="/light.js?v=8.14.35"></script>
-<script src="/scoring.js?v=8.14.35"></script>
-<script src="/app.js?v=8.14.35"></script>
-<script src="/sync.js?v=8.14.35"></script>
+<script src="/util.js?v=8.14.36"></script>
+<script src="/player.js?v=8.14.36"></script>
+<script src="/light.js?v=8.14.36"></script>
+<script src="/scoring.js?v=8.14.36"></script>
+<script src="/app.js?v=8.14.36"></script>
+<script src="/sync.js?v=8.14.36"></script>
 </body>
 </html>

@@ -360,8 +360,9 @@
       ST.need = r.items.length > 1 ? r.items.length - 1 : 1;
       ST.uploadedAid = ""; ST.durFixed = 0;
 
-      const fin = $("#ad-file"), on = $("#ad-audio-on");
-      const file = (on && on.checked && fin && fin.files && fin.files[0]) ? fin.files[0] : null;
+      const fin = $("#ad-file");
+      const file = (fin && fin.files && fin.files[0]) ? fin.files[0] : null;
+      if (!file) throw new Error("자동 싱크는 원본 음성이 필요합니다 · 음성 파일을 선택해주세요");
       const sheet = $("#sheet-add"); if (sheet) sheet.hidden = true;
       show("s-sync");
       const te = $("#sync-title"); if (te) te.textContent = title || "자동 싱크";
@@ -431,6 +432,12 @@
     $("#btn-sync-back").onclick = () => { stopAll(); show("s-home"); };
     $("#btn-sync-save").onclick = save;
     $("#btn-sync-redo").onclick = redo;
+    const bauto = $("#btn-auto-sync");
+    if (bauto) bauto.onclick = () => auto({
+      url: ($("#sy-url") || {}).value || "",
+      title: ($("#sy-title") || {}).value || "",
+      text: ($("#sy-text") || {}).value || "",
+    });
 
     document.addEventListener("keydown", (e) => {
       if (!$("#s-sync").classList.contains("is-active")) return;

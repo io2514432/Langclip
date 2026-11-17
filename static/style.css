@@ -1232,8 +1232,8 @@ body.vf-focus .screens{height:100%}
 #s-notes .note-empty{box-shadow:none!important;background-image:none!important}
 
 /* ================= v7.2 · 자동 싱크 / 자막 밀기 ================= */
-.add-actions{display:flex;gap:8px;margin-top:2px}
-.add-actions .btn{flex:1 1 0;width:auto;min-width:0;margin:0}
+.add-actions{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.add-actions .btn{width:100%;margin:0}
 .btn.ghost{background:#F2F4F6;color:#334155;border:1px solid #E5E9EF}
 
 .segadj{display:flex;align-items:center;gap:5px;padding:6px 8px;border-radius:12px;

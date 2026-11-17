@@ -1755,11 +1755,16 @@ async function saveBlocks() {
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!native.trim()) return toast("한국어 스크립트를 입력해주세요");
   if (!blocks.length) return toast("학습 언어 스크립트를 입력해주세요");
+  const af0 = $("#ad-file");
+  if (!(af0 && af0.files && af0.files[0])) return toast("원본 음성 파일을 선택해주세요");
+  if (!$("#ad-ok") || !$("#ad-ok").checked) return toast("원본 음성 권리 확인에 체크해주세요");
   const btn = $("#btn-save-blocks");
   if (btn) btn.disabled = true;
   try {
     const r = await jsonPost("/api/videos", { url, title, native, blocks, lang });
     (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
+    try { await attachAddAudio(r.video.id); }
+    catch (e2) { toast("원본 음성 연결 실패: " + e2.message, 5200); }
     $("#sheet-add").hidden = true;
     $("#sy-ko").value = "";
     if ($("#sy-text")) $("#sy-text").value = "";
@@ -1809,6 +1814,9 @@ async function startSyncFromAdd() {
   const text = first ? first.value : "";
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!text.trim()) return toast("학습 언어 스크립트를 입력해주세요");
+  const af = $("#ad-file");
+  if (!(af && af.files && af.files[0])) return toast("원본 음성 파일을 선택해주세요");
+  if (!$("#ad-ok") || !$("#ad-ok").checked) return toast("원본 음성 권리 확인에 체크해주세요");
   $("#sheet-add").hidden = true;
   if (!window.LangclipSync) return toast("싱크 모듈을 불러오지 못했습니다");
   await window.LangclipSync.start({ url, title, text });
@@ -1995,16 +2003,13 @@ function bind() {
 
 /* ================= 추가 화면: 원본 음성 ================= */
 function resetAddAudio() {
-  const on = $("#ad-audio-on"); if (on) on.checked = false;
-  const body = $("#ad-audio-body"); if (body) body.hidden = true;
   const f = $("#ad-file"); if (f) f.value = "";
   const ok = $("#ad-ok"); if (ok) ok.checked = false;
   const off = $("#ad-offset"); if (off) off.value = "0";
 }
 
 async function attachAddAudio(vid) {
-  const on = $("#ad-audio-on");
-  if (!on || !on.checked || !vid) return;
+  if (!vid) return;
   const f = $("#ad-file");
   const file = f && f.files && f.files[0];
   if (!file) throw new Error("음성 파일을 선택해주세요");
