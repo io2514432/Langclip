@@ -38,7 +38,14 @@ VOICE = {"en": "en-us", "es": "es-es"}
 
 
 def espeak_bin() -> str:
-    return shutil.which("espeak-ng") or shutil.which("espeak") or ""
+    p = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not p:
+        # Windows MSI 설치 후 PATH에 못 넣은 경우를 위한 표준 설치 경로 폴백
+        for cand in (r"C:\Program Files\eSpeak NG\espeak-ng.exe",
+                     r"C:\Program Files (x86)\eSpeak NG\espeak-ng.exe"):
+            if os.path.exists(cand):
+                return cand
+    return p or ""
 
 
 def _voice(lang: str) -> str:
