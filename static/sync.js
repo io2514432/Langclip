@@ -67,7 +67,7 @@
     } catch (e) {
       toast("시작 실패: " + e.message, 4400);
     } finally {
-      if (b) { b.disabled = false; b.textContent = "싱크 맞추기"; }
+      if (b) { b.disabled = false; b.textContent = "싱크"; }
     }
   }
 
@@ -129,14 +129,9 @@
 
   function tipFor() {
     const k = ST.marks.length;
-    if (k >= ST.need) return "완료!";
+    if (k >= ST.need) return "완료";
     const i = Math.floor(k / 2);
-    if (ST.pending) {
-      return `${i + 1}번 문장 ${k % 2 === 0 ? "시작" : "끝"} 지점 조절 중 (±0.1초) · 다시 누르면 확정`;
-    }
-    return (k % 2 === 0)
-      ? `${i + 1}번 문장이 시작되는 순간에 누르세요.`
-      : `${i + 1}번 문장이 끝나는 순간에 누르세요.`;
+    return `${i + 1}번 · ${k % 2 === 0 ? "시작" : "끝"}`;
   }
 
   function render() {
@@ -156,16 +151,10 @@
     if (tap) {
       tap.classList.toggle("is-confirm", !!(ST.pending && !ST.finished));
       const lab = tap.querySelector("span");
-      const em = tap.querySelector("em");
-      if (ST.finished) {
-        if (lab) lab.textContent = "싱크 저장하기";
-        if (em) em.textContent = "ENTER";
-      } else if (ST.pending) {
-        if (lab) lab.textContent = `이 지점으로 확정 (${fmtT(ST.pending.t)})`;
-        if (em) em.textContent = "SPACE · 확정 (←/→ 조절)";
-      } else {
-        if (lab) lab.textContent = (k % 2 === 0) ? "이 지점에서 문장 시작" : "이 지점에서 문장 끝";
-        if (em) em.textContent = "SPACE · 일시정지";
+      if (lab) {
+        if (ST.finished) lab.textContent = "저장";
+        else if (ST.pending) lab.textContent = "확정";
+        else lab.textContent = (k % 2 === 0) ? "문장 시작" : "문장 끝";
       }
     }
     paintBar();
@@ -211,8 +200,8 @@
 
     const t = ST.pending.t;
     const last = ST.marks.length ? ST.marks[ST.marks.length - 1] : -1;
-    if (last >= 0 && t - last < 0.15) return toast("너무 가깝습니다. +0.1초로 조금 뒤로 옮겨주세요");
-    if (ST.marks.length && t <= last) return toast("앞 지점입니다. +0.1초로 뒤로 옮겨주세요");
+    if (last >= 0 && t - last < 0.15) return toast("너무 가깝습니다 (+0.1초로 이동)");
+    if (ST.marks.length && t <= last) return toast("이전 지점보다 뒤로 맞춰주세요");
 
     ST.marks.push(t);
     ST.pending = null;
@@ -248,7 +237,7 @@
     try { ST.player && ST.player.pauseVideo(); } catch (e) {}
     build();
     render();
-    toast("타이밍 지정 완료 · '싱크 저장하기'를 누르면 확정됩니다", 4200);
+    toast("지정 완료", 2600);
   }
 
   function build() {
@@ -463,9 +452,12 @@
     const pop = $("#sync-pop"); if (!pop) return;
     const bar = $("#sync-bar"); if (!bar) return;
     const r = bar.getBoundingClientRect();
+    const st = ST.marks[2 * k], en = ST.marks[2 * k + 1];
+    const tm = $("#sync-pop-time");
+    if (tm) tm.textContent = (st != null && en != null) ? `${fmtT(st)} – ${fmtT(en)}` : "";
     popK = k;
     pop.hidden = false;
-    pop.style.left = Math.max(6, Math.min(r.width - 88, clientX - r.left - 44)) + "px";
+    pop.style.left = Math.max(54, Math.min(r.width - 54, clientX - r.left)) + "px";
   }
   function hidePop() {
     const pop = $("#sync-pop"); if (pop) pop.hidden = true;

@@ -89,8 +89,7 @@ function renderSettings() {
             <span class="set-acct-pill">사용 중</span>
           </div>
           <button class="set-row danger" id="btn-logout">
-            <span class="set-n">아이디 변경 / 로그아웃</span>
-            <span class="set-sub">전환</span>
+            <span class="set-n">로그아웃</span>
           </button>
         </div>`;
       const lo = $("#btn-logout");
@@ -99,12 +98,10 @@ function renderSettings() {
       ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
         <div class="set-group">
           <div class="set-row">
-            <span class="set-n">${S.admin ? "관리자 (기본)" : "로그인 필요"}</span>
-            <span class="set-sub">${S.admin ? "로컬 기록" : ""}</span>
+            <span class="set-n">${S.admin ? "관리자" : "로그인 필요"}</span>
           </div>
           <button class="set-row" id="btn-acct-login">
-            <span class="set-n">아이디로 로그인</span>
-            <span class="set-sub">기록 분리</span>
+            <span class="set-n">로그인</span>
           </button>
         </div>`;
       const li = $("#btn-acct-login");
@@ -130,7 +127,7 @@ function renderSettings() {
   const tb = $("#set-tour");
   if (tb) {
     tb.innerHTML = `<div class="set-group"><button class="set-row" id="set-tour-btn">
-        <span class="set-n">앱 둘러보기</span><span class="set-sub">다시 보기</span>
+        <span class="set-n">앱 둘러보기</span>
       </button></div>`;
     const b = $("#set-tour-btn");
     if (b) b.onclick = () => obShow(true);
