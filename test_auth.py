@@ -26,14 +26,28 @@ def main_test() -> None:
                     {"start": 1.0, "end": 4.0, "en": "Walk by faith, not by sight.", "ko": "믿음으로 걸어요."},
                     {"start": 5.0, "end": 8.0, "en": "Grace is enough for today.", "ko": "오늘 은혜가 충분합니다."},
                 ],
-            }
+            },
+            "v2": {
+                "id": "v2",
+                "yt": "M7lc1UVf-VE",
+                "title": "Sermón de Fe",
+                "lang": "es",
+                "segs": [
+                    {"start": 1.0, "end": 4.0, "en": "Dios es bueno todo el tiempo.", "ko": "하나님은 언제나 선하십니다."},
+                ],
+            },
         },
         "audios": {},
     }
     main.save_db(db)
 
     # 1) PUBLIC_ALLOW 에 인증 라우트가 포함돼야 공개 서버에서도 제거되지 않는다
-    for route in [("GET", "/api/auth/me"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout")]:
+    for route in [
+        ("GET", "/api/auth/me"),
+        ("POST", "/api/auth/login"),
+        ("POST", "/api/auth/lang"),
+        ("POST", "/api/auth/logout"),
+    ]:
         assert route in main.PUBLIC_ALLOW, f"Missing from PUBLIC_ALLOW: {route}"
     print("  ✓ PUBLIC_ALLOW 에 /api/auth/* 포함 확인")
 
@@ -86,6 +100,17 @@ def main_test() -> None:
     n_re = c1.get("/api/notes").json()
     assert len(n_re["sentences"]) == 1 and n_re["sentences"][0]["note"] == "Grace note", n_re
     print("  ✓ 로그아웃 및 대소문자 무시 재로그인 후 기록 복원 확인")
+
+    # 6) 계정별 학습 언어 저장 및 언어별 홈/복습 필터링 확인
+    c1.post("/api/auth/lang", json={"lang": "es"}).raise_for_status()
+    me_es = c1.get("/api/auth/me").json()
+    assert me_es["account"]["lang"] == "es", me_es
+
+    p_es = c1.get("/api/progress?lang=es").json()
+    assert p_es["focus"] and p_es["focus"]["id"] == "v2", p_es
+    p_en = c1.get("/api/progress?lang=en").json()
+    assert p_en["focus"] and p_en["focus"]["id"] == "v1", p_en
+    print("  ✓ 계정별 학습 언어 저장 및 언어별 영상 필터링 확인")
 
 
 if __name__ == "__main__":

@@ -53,22 +53,29 @@ const LANG_LIST = [
 ];
 const LANG_NAME = (c) => (LANG_LIST.find((l) => l.code === c) || {}).name || "English";
 const LANG_TTS = { en: "en-US", es: "es-ES" };
-const learnLang = () => { try { return localStorage.getItem("lc_lang") || "en"; } catch (e) { return "en"; } };
-const setLearnLang = (c) => { try { localStorage.setItem("lc_lang", c); } catch (e) {} };
+const learnLang = () => {
+  try {
+    return localStorage.getItem(acctPrefix() + "lc_lang") || localStorage.getItem("lc_lang") || "en";
+  } catch (e) { return "en"; }
+};
+const setLearnLang = (c) => {
+  const code = c || "en";
+  try {
+    localStorage.setItem(acctPrefix() + "lc_lang", code);
+    localStorage.setItem("lc_lang", code);
+  } catch (e) {}
+  S.langFilter = code;
+  if (S.account && S.account.uid) {
+    S.account.lang = code;
+    jsonPost("/api/auth/lang", { lang: code }).catch(() => {});
+  }
+};
 
 function renderLangChips() {
   const box = $("#lang-chips");
   if (!box) return;
-  const have = [...new Set((S.videos || []).map((v) => v.lang || "en"))];
-  if (have.length < 2) { box.innerHTML = ""; box.hidden = true; return; }
-  box.hidden = false;
-  box.innerHTML = [{ code: "all", name: "전체" }]
-    .concat(have.map((c) => ({ code: c, name: LANG_NAME(c) })))
-    .map((c) => `<button class="chip${S.langFilter === c.code ? " on" : ""}" data-langf="${c.code}">${esc(c.name)}</button>`)
-    .join("");
-  box.querySelectorAll("[data-langf]").forEach((el) => {
-    el.onclick = () => { S.langFilter = el.dataset.langf; renderVideos(); };
-  });
+  box.innerHTML = "";
+  box.hidden = true;
 }
 
 function renderSettings() {
@@ -112,7 +119,13 @@ function renderSettings() {
       ${l.code === cur ? '<span class="set-ck">사용 중</span>' : ""}
     </button>`).join("") + `</div>`;
   box.querySelectorAll("[data-set]").forEach((el) => {
-    el.onclick = () => { setLearnLang(el.dataset.set); renderSettings(); renderLangChips(); };
+    el.onclick = () => {
+      setLearnLang(el.dataset.set);
+      renderSettings();
+      renderVideos();
+      loadHome();
+      refreshReview();
+    };
   });
   const tb = $("#set-tour");
   if (tb) {
@@ -300,6 +313,9 @@ function obClose() {
   try { localStorage.setItem(acctPrefix() + OB_KEY, "1"); } catch (e) {}
   renderLangChips();
   renderSettings();
+  renderVideos();
+  loadHome();
+  refreshReview();
 }
 
 function obNext() {
@@ -313,7 +329,7 @@ function obNext() {
 
 /* ================= 홈 ================= */
 async function loadHome() {
-  try { S.progress = await api("/api/progress"); } catch { S.progress = null; }
+  try { S.progress = await api("/api/progress?lang=" + encodeURIComponent(learnLang())); } catch { S.progress = null; }
   try { S.notes = await api("/api/notes"); } catch { S.notes = { sentences: [], words: [] }; }
   renderHome();
 }
@@ -428,7 +444,7 @@ function dkCtx(c) {
 
 async function refreshReview() {
   try {
-    const r = await api("/api/review");
+    const r = await api("/api/review?lang=" + encodeURIComponent(learnLang()));
     DK.cards = r.cards || [];
     DK.due = r.due || 0;
     DK.today = r.today || "";
@@ -734,16 +750,16 @@ async function loadVideos() {
 
 function renderVideos() {
   const box = $("#vlist");
-  setCount("v-count", S.videos.length);
+  renderLangChips();
+  const lang = learnLang();
+  const list = (S.videos || []).filter((v) => (v.lang || "en") === lang);
+  setCount("v-count", list.length);
   if (!S.videos.length) {
     box.innerHTML = `<div class="note-empty"><b>아직 영상이 없습니다</b><br />아래 <b>추가</b>에서 쇼츠 주소와 대본을 넣어주세요.</div>`;
     return;
   }
-  renderLangChips();
-  const list = (S.videos || []).filter((v) => S.langFilter === "all" || (v.lang || "en") === S.langFilter);
-  setCount("v-count", list.length);
   if (!list.length) {
-    box.innerHTML = `<div class="note-empty"><b>${esc(LANG_NAME(S.langFilter))} 영상이 없습니다</b><br />다른 언어를 고르거나 위 칩에서 <b>전체</b>를 눌러보세요.</div>`;
+    box.innerHTML = `<div class="note-empty"><b>${esc(LANG_NAME(lang))} 영상이 없습니다</b><br />설정 탭에서 학습 언어를 변경하거나 새 영상을 추가해 보세요.</div>`;
     return;
   }
   box.innerHTML = "";
@@ -1791,7 +1807,6 @@ async function saveBlocks() {
   if (!blocks.length) return toast("학습 언어 스크립트를 입력해주세요");
   const af0 = $("#ad-file");
   if (!(af0 && af0.files && af0.files[0])) return toast("원본 음성 파일을 선택해주세요");
-  if (!$("#ad-ok") || !$("#ad-ok").checked) return toast("원본 음성 권리 확인에 체크해주세요");
   const btn = $("#btn-save-blocks");
   if (btn) btn.disabled = true;
   try {
@@ -1846,14 +1861,14 @@ async function startSyncFromAdd() {
   const title = $("#sy-title").value.trim();
   const first = $("#sy-text");
   const text = first ? first.value : "";
+  const lang = ($("#sy-lang") && $("#sy-lang").value) || learnLang();
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!text.trim()) return toast("학습 언어 스크립트를 입력해주세요");
   const af = $("#ad-file");
   if (!(af && af.files && af.files[0])) return toast("원본 음성 파일을 선택해주세요");
-  if (!$("#ad-ok") || !$("#ad-ok").checked) return toast("원본 음성 권리 확인에 체크해주세요");
   $("#sheet-add").hidden = true;
   if (!window.LangclipSync) return toast("싱크 모듈을 불러오지 못했습니다");
-  await window.LangclipSync.start({ url, title, text });
+  await window.LangclipSync.start({ url, title, text, lang });
 }
 
 /* ================= 이벤트 ================= */
@@ -1979,26 +1994,44 @@ function bind() {
     }
     pausePlayer(); stopTick(); show("s-home");
   };
+  const vstage = $("#vstage");
   const vtap = $("#vtap");
-  if (vtap) {
+  if (vtap) vtap.onclick = null;
+  if (vstage) {
     let p0 = null;
-    vtap.onclick = null;
-    vtap.addEventListener("pointerdown", (e) => {
+    let lastSwipeAt = 0;
+    vstage.addEventListener("pointerdown", (e) => {
       if (SH.phase !== "idle") { p0 = null; return; }
-      p0 = { x: e.clientX, y: e.clientY, ms: Date.now() };
+      if (e.target.closest(".vtop, .vrail, .vprog, .gbar, .wave, .countdown, #word-pop, #btn-star, button")) {
+        p0 = null;
+        return;
+      }
+      p0 = {
+        x: e.clientX,
+        y: e.clientY,
+        ms: Date.now(),
+        onVtap: !!(vtap && (e.target === vtap || e.target.closest("#vtap"))),
+      };
     });
-    vtap.addEventListener("pointerup", (e) => {
+    vstage.addEventListener("pointerup", (e) => {
       const s0 = p0; p0 = null;
       if (!s0 || SH.phase !== "idle") return;
       const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
       const ms = Date.now() - s0.ms;
-      if (Math.abs(dx) >= 52 && Math.abs(dx) > Math.abs(dy) * 1.4 && ms < 900) {
+      if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.3 && ms < 900) {
+        lastSwipeAt = Date.now();
         slideTo(dx > 0 ? -1 : 1);
         return;
       }
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && ms < 500) togglePlay();
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && ms < 500 && s0.onVtap) togglePlay();
     });
-    vtap.addEventListener("pointercancel", () => { p0 = null; });
+    vstage.addEventListener("pointercancel", () => { p0 = null; });
+    vstage.addEventListener("click", (e) => {
+      if (Date.now() - lastSwipeAt < 320) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
   }
   $("#btn-sub").onclick = cycleSub;
   $("#btn-repeat").onclick = toggleRepeat;
@@ -2043,8 +2076,6 @@ function bind() {
 /* ================= 추가 화면: 원본 음성 ================= */
 function resetAddAudio() {
   const f = $("#ad-file"); if (f) f.value = "";
-  const ok = $("#ad-ok"); if (ok) ok.checked = false;
-  const off = $("#ad-offset"); if (off) off.value = "0";
 }
 
 async function attachAddAudio(vid) {
@@ -2052,16 +2083,15 @@ async function attachAddAudio(vid) {
   const f = $("#ad-file");
   const file = f && f.files && f.files[0];
   if (!file) throw new Error("음성 파일을 선택해주세요");
-  if (!$("#ad-ok").checked) throw new Error("원본 음성 권리 확인에 체크해주세요");
   const fd = new FormData();
   fd.append("file", file, file.name);
   fd.append("title", (($("#sy-title") && $("#sy-title").value.trim()) || file.name).slice(0, 80));
-  fd.append("offset", String(Number($("#ad-offset").value) || 0));
-  fd.append("source", $("#ad-source").value);
+  fd.append("offset", "0");
+  fd.append("source", "owned");
   fd.append("license", "추가 화면에서 등록");
   const au = await api("/api/audios", { method: "POST", body: fd });
   await jsonPost(`/api/videos/${vid}/link-audio`, {
-    audio_id: au.id, offset: Number($("#ad-offset").value) || 0,
+    audio_id: au.id, offset: 0,
   });
   resetAddAudio();
   toast("원본 음성을 연결했습니다", 3200);
@@ -2533,6 +2563,12 @@ async function submitAuthLogin(e) {
   try {
     const r = await jsonPost("/api/auth/login", { id });
     S.account = r.account || null;
+    if (S.account && S.account.lang) {
+      try {
+        localStorage.setItem(acctPrefix() + "lc_lang", S.account.lang);
+        localStorage.setItem("lc_lang", S.account.lang);
+      } catch (e2) {}
+    }
     S.progress = null;
     S.notes = { sentences: [], words: [] };
     if (typeof HEARD !== "undefined") HEARD.clear();
@@ -2587,6 +2623,12 @@ async function logoutAccount() {
       const me = await api("/api/auth/me");
       S.account = me.account || null;
       S.authRequired = !!me.required;
+      if (S.account && S.account.lang) {
+        try {
+          localStorage.setItem(acctPrefix() + "lc_lang", S.account.lang);
+          localStorage.setItem("lc_lang", S.account.lang);
+        } catch (e2) {}
+      }
     } catch {
       S.account = null;
       S.authRequired = false;
@@ -2607,7 +2649,7 @@ window.loadYT = loadYT;
 function dropScriptCache(id) { if (id) delete SCRC[id]; }
 window.LangclipApp = {
   S, show, toast, esc, fmt, jsonPost, api, loadHome, loadVideos, openVideo,
-  startTick, stopTick, sizeVideo, reloadNotes, mmss, pausePlayer, loadYT, ic, dropScriptCache,
+  startTick, stopTick, sizeVideo, reloadNotes, mmss, pausePlayer, loadYT, ic, dropScriptCache, learnLang,
 };
 
 
@@ -2829,8 +2871,10 @@ stopAudioBar = function () {
       const f = S.progress && S.progress.focus;
       const go = (v) => { if (v && v.id) jumpTo(v.id, 0); };
       if (f && f.id) return go(f);
-      if (S.videos && S.videos.length) return go(S.videos[0]);
-      loadVideos().then(() => go(S.videos && S.videos[0])).catch(() => toast("영상을 불러오지 못했습니다"));
+      const firstOfLang = () => (S.videos || []).find((v) => (v.lang || "en") === learnLang());
+      const lv = firstOfLang();
+      if (lv) return go(lv);
+      loadVideos().then(() => { const v = firstOfLang(); if (v) go(v); }).catch(() => toast("영상을 불러오지 못했습니다"));
     };
     const btest = $("#btn-test");
     if (btest) btest.onclick = () => {

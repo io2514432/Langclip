@@ -39,6 +39,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 
 import build
+import langs
 import progress as prog
 import script_md
 import synclib
@@ -112,7 +113,8 @@ def _account_for_uid(uid: str) -> dict | None:
         rec = _load_accounts().get(uid)
     if not isinstance(rec, dict) or not rec.get("id"):
         return None
-    return {"uid": uid, "id": str(rec["id"])}
+    return {"uid": uid, "id": str(rec["id"]),
+            "lang": langs.ok(rec["lang"]) if rec.get("lang") else ""}
 
 
 def _auth_required(request: Request) -> bool:
@@ -1056,9 +1058,13 @@ def score_segment(vid: str, idx: int, take: UploadFile | None = File(None),
 
 # ---- 홈 진척도
 @app.get("/api/progress")
-def get_progress():
+def get_progress(lang: str = ""):
     d = db()
-    return prog.progress(d["videos"])
+    videos = d["videos"]
+    if (lang or "").strip():
+        target = langs.ok(lang)
+        videos = {k: v for k, v in videos.items() if langs.ok(v.get("lang")) == target}
+    return prog.progress(videos)
 
 
 # ---- 북마크 / 오답노트 / 단어장
@@ -1118,8 +1124,12 @@ def progress_event(payload: dict):
 
 
 @app.get("/api/review")
-def review_list():
-    return prog.review_deck(db()["videos"])
+def review_list(lang: str = ""):
+    videos = db()["videos"]
+    if (lang or "").strip():
+        target = langs.ok(lang)
+        videos = {k: v for k, v in videos.items() if langs.ok(v.get("lang")) == target}
+    return prog.review_deck(videos)
 
 
 @app.post("/api/review/grade")
@@ -1222,8 +1232,13 @@ def sync_apply(payload: dict, request: Request):
     if not segs:
         raise HTTPException(422, "문장을 해석하지 못했습니다")
 
+    lang_code = langs.ok(str(payload.get("lang") or "en"))
+
     if vid and vid in d["videos"]:
         v = d["videos"][vid]
+        if payload.get("lang"):
+            v["lang"] = lang_code
+            v["langs"] = [lang_code]
     else:
         if not url:
             raise HTTPException(422, "쇼츠 주소가 필요합니다")
@@ -1231,6 +1246,7 @@ def sync_apply(payload: dict, request: Request):
         yt = yt_id(url)
         d["videos"][vid] = {"id": vid, "yt": yt, "title": title[:80] or f"YouTube {yt}",
                             "thumb": f"https://i.ytimg.com/vi/{yt}/mqdefault.jpg",
+                            "lang": lang_code, "langs": [lang_code],
                             "segs": segs, "audio_id": payload.get("audio_id"),
                             "duration": round(duration, 2)}
         save_db(d)
@@ -1386,11 +1402,26 @@ def auth_login(payload: dict = Body(...)):
         "ok": True,
         "logged_in": True,
         "is_new": is_new,
-        "account": {"id": str(rec["id"]), "uid": uid},
+        "account": {"id": str(rec["id"]), "uid": uid,
+                    "lang": langs.ok(rec["lang"]) if rec.get("lang") else ""},
     })
     resp.set_cookie(COOKIE, uid, max_age=60 * 60 * 24 * 365,
                     httponly=True, samesite="lax", path="/")
     return resp
+
+
+@app.post("/api/auth/lang")
+def auth_set_lang(request: Request, payload: dict = Body(...)):
+    code = langs.ok(str(payload.get("lang") or ""))
+    uid = _uid_from(request)
+    if uid and uid.startswith("a"):
+        with _ACCTS_LOCK:
+            accts = _load_accounts()
+            rec = accts.get(uid)
+            if isinstance(rec, dict):
+                accts[uid] = {**rec, "lang": code, "last_seen": prog._now()}
+                _save_accounts(accts)
+    return {"ok": True, "lang": code}
 
 
 @app.post("/api/auth/logout")
@@ -1405,6 +1436,7 @@ PUBLIC_ALLOW = {
     ("GET", "/api/health"),
     ("GET", "/api/auth/me"),
     ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/lang"),
     ("POST", "/api/auth/logout"),
     ("GET", "/api/media/{key:path}"),
     ("GET", "/api/videos"),

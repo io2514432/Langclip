@@ -8,9 +8,9 @@
 (function () {
   "use strict";
   const ST = {
-    url: "", title: "", items: [], marks: [],
+    url: "", title: "", lang: "en", items: [], marks: [],
     sentences: [], player: null, ready: false, speed: 1,
-    clock: 0, finished: false, need: 0,
+    clock: 0, finished: false, need: 0, pending: null,
     uploadedAid: "", durFixed: 0,
     mode: "new", vid: "",
   };
@@ -56,8 +56,9 @@
       const r = await App().jsonPost("/api/sync/split", { text, split_sentences: true });
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
       ST.url = url; ST.title = title; ST.items = r.items;
+      ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
       ST.mode = "new"; ST.vid = "";
-      ST.marks = []; ST.finished = false;
+      ST.marks = []; ST.finished = false; ST.pending = null;
       ST.need = r.items.length * 2;
       show("s-sync");
       const te = $("#sync-title"); if (te) te.textContent = title || "싱크 맞추기";
@@ -114,10 +115,15 @@
 
     if (ST.clock) clearInterval(ST.clock);
     ST.clock = setInterval(() => {
+      if (ST.pending) {
+        const ce = $("#sync-clock"); if (ce) ce.textContent = fmtT(ST.pending.t);
+        paintDot(ST.pending.t);
+        return;
+      }
       if (!ST.player || !ST.player.getCurrentTime) return;
       const t = ST.player.getCurrentTime() || 0;
       const ce = $("#sync-clock"); if (ce) ce.textContent = fmtT(t);
-      paintDot();
+      paintDot(t);
     }, 80);
   }
 
@@ -125,6 +131,9 @@
     const k = ST.marks.length;
     if (k >= ST.need) return "완료!";
     const i = Math.floor(k / 2);
+    if (ST.pending) {
+      return `${i + 1}번 문장 ${k % 2 === 0 ? "시작" : "끝"} 지점 조절 중 (±0.1초) · 다시 누르면 확정`;
+    }
     return (k % 2 === 0)
       ? `${i + 1}번 문장이 시작되는 순간에 누르세요.`
       : `${i + 1}번 문장이 끝나는 순간에 누르세요.`;
@@ -140,36 +149,83 @@
     const ene = $("#sync-en"); if (ene) ene.textContent = it.en || "—";
     const koe = $("#sync-ko"); if (koe) koe.textContent = it.ko || "";
 
-    const done = [];
-    for (let j = 0; j < Math.floor(k / 2); j++) {
-      const it2 = ST.items[j] || { en: "", ko: "" };
-      done.push(`<div class="sd-item"><b>${j + 1}</b><span>${esc(it2.en || "")}</span></div>`);
-    }
-    const dn = $("#sync-done"); if (dn) dn.innerHTML = done.length ? done.join("") : `<span class="sd-none">아직 지정한 구간이 없습니다</span>`;
+    const nudgeBar = $("#sync-nudge-bar");
+    if (nudgeBar) nudgeBar.hidden = !(ST.pending && !ST.finished);
 
     const tap = $("#sync-tap");
     if (tap) {
+      tap.classList.toggle("is-confirm", !!(ST.pending && !ST.finished));
       const lab = tap.querySelector("span");
-      if (lab) lab.textContent = ST.finished ? "싱크 저장하기" : ((k % 2 === 0) ? "이 지점에서 문장 시작" : "이 지점에서 문장 끝");
+      const em = tap.querySelector("em");
+      if (ST.finished) {
+        if (lab) lab.textContent = "싱크 저장하기";
+        if (em) em.textContent = "ENTER";
+      } else if (ST.pending) {
+        if (lab) lab.textContent = `이 지점으로 확정 (${fmtT(ST.pending.t)})`;
+        if (em) em.textContent = "SPACE · 확정 (←/→ 조절)";
+      } else {
+        if (lab) lab.textContent = (k % 2 === 0) ? "이 지점에서 문장 시작" : "이 지점에서 문장 끝";
+        if (em) em.textContent = "SPACE · 일시정지";
+      }
     }
     paintBar();
+  }
+
+  function nudgePending(delta) {
+    if (!ST.pending || !ST.player || !ST.ready) return;
+    const d = barDur();
+    let nt = Math.round((ST.pending.t + delta) * 100) / 100;
+    nt = Math.max(0, d > 0 ? Math.min(d, nt) : nt);
+    ST.pending.t = nt;
+    try {
+      ST.player.seekTo(nt, true);
+      ST.player.pauseVideo();
+    } catch (e) {}
+    const ce = $("#sync-clock"); if (ce) ce.textContent = fmtT(nt);
+    paintDot(nt);
+    render();
+  }
+
+  function cancelPending() {
+    if (!ST.pending) return false;
+    ST.pending = null;
+    try { ST.player && ST.player.playVideo(); } catch (e) {}
+    render();
+    return true;
   }
 
   function tap() {
     if (!ST.player || !ST.ready) return toast("플레이어 준비 중입니다");
     if (ST.finished) return save();
     if (ST.marks.length >= ST.need) return;
-    const t = Math.round((ST.player.getCurrentTime() || 0) * 100) / 100;
+
+    if (!ST.pending) {
+      const t = Math.round((ST.player.getCurrentTime() || 0) * 100) / 100;
+      try { ST.player.pauseVideo(); } catch (e) {}
+      ST.pending = { t };
+      const ce = $("#sync-clock"); if (ce) ce.textContent = fmtT(t);
+      paintDot(t);
+      render();
+      return;
+    }
+
+    const t = ST.pending.t;
     const last = ST.marks.length ? ST.marks[ST.marks.length - 1] : -1;
-    if (last >= 0 && t - last < 0.15) return toast("너무 가깝습니다. 조금 더 진행한 뒤 눌러주세요");
-    if (ST.marks.length && t <= last) return toast("앞 지점입니다. 조금 더 진행한 뒤 눌러주세요");
+    if (last >= 0 && t - last < 0.15) return toast("너무 가깝습니다. +0.1초로 조금 뒤로 옮겨주세요");
+    if (ST.marks.length && t <= last) return toast("앞 지점입니다. +0.1초로 뒤로 옮겨주세요");
 
     ST.marks.push(t);
+    ST.pending = null;
     render();
-    if (ST.marks.length >= ST.need) finish();
+    if (ST.marks.length >= ST.need) {
+      finish();
+    } else {
+      try { ST.player.seekTo(t, true); ST.player.playVideo(); } catch (e) {}
+    }
   }
 
   function undo() {
+    if (cancelPending()) return;
     if (!ST.marks.length) return;
     ST.marks.pop();
     ST.finished = false;
@@ -187,6 +243,7 @@
   function finish() {
     if (ST.finished) return;
     ST.finished = true;
+    ST.pending = null;
     hidePop();
     try { ST.player && ST.player.pauseVideo(); } catch (e) {}
     build();
@@ -233,7 +290,7 @@
         return;
       }
       const r = await App().jsonPost("/api/sync/apply", {
-        url: ST.url, title: ST.title, vid: null,
+        url: ST.url, title: ST.title, vid: null, lang: ST.lang || "en",
         sentences: ST.sentences,
         duration: duration(),
       });
@@ -241,7 +298,7 @@
         if (ST.uploadedAid) {
           await App().jsonPost(`/api/videos/${r.video.id}/link-audio`, {
             audio_id: ST.uploadedAid,
-            offset: Number(($("#ad-offset") || {}).value) || 0,
+            offset: 0,
           });
         } else if (window.attachAddAudio) await window.attachAddAudio(r.video.id);
       }
@@ -267,6 +324,7 @@
     if (k >= ST.items.length) return;
     ST.marks = ST.marks.slice(0, 2 * k);
     ST.finished = false;
+    ST.pending = null;
     const prev = k > 0 ? ST.marks[2 * k - 1] : 0;
     try { ST.player && ST.player.seekTo(Math.max(0, prev - 0.05), true); ST.player.playVideo(); } catch (e) {}
     render();
@@ -304,8 +362,9 @@
       const r = await App().jsonPost("/api/sync/split", { text, split_sentences: true });
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
       ST.url = url; ST.title = title; ST.items = r.items;
+      ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
       ST.mode = "new"; ST.vid = "";
-      ST.marks = []; ST.finished = false;
+      ST.marks = []; ST.finished = false; ST.pending = null;
       ST.need = r.items.length * 2;
       ST.uploadedAid = ""; ST.durFixed = 0;
 
@@ -317,13 +376,11 @@
       const te = $("#sync-title"); if (te) te.textContent = title || "자동 싱크";
 
       if (file) {
-        if (!$("#ad-ok") || !$("#ad-ok").checked)
-          throw new Error("원본 음성 권리 확인에 체크해주세요");
         const fd = new FormData();
         fd.append("file", file, file.name);
         fd.append("title", (title || file.name || "").slice(0, 80));
-        fd.append("offset", String(Number(($("#ad-offset") || {}).value) || 0));
-        fd.append("source", ($("#ad-source") || {}).value || "owned");
+        fd.append("offset", "0");
+        fd.append("source", "owned");
         fd.append("license", "자동 싱크에서 등록");
         const up = await fetch("/api/audios", { method: "POST", body: fd, credentials: "same-origin" });
         if (!up.ok) throw new Error("음성 업로드 실패 (" + up.status + ")");
@@ -392,11 +449,12 @@
     blue.innerHTML = segs.join("");
   }
 
-  function paintDot() {
+  function paintDot(overrideT) {
     const dot = $("#sync-bar-dot"); if (!dot) return;
     const d = barDur(); if (!d) return;
     let t = 0;
-    try { t = ST.player && ST.player.getCurrentTime ? ST.player.getCurrentTime() : 0; } catch (e) {}
+    if (typeof overrideT === "number") t = overrideT;
+    else { try { t = ST.player && ST.player.getCurrentTime ? ST.player.getCurrentTime() : 0; } catch (e) {} }
     dot.style.left = Math.min(100, Math.max(0, (t / d) * 100)) + "%";
   }
 
@@ -424,6 +482,12 @@
       const d = barDur();
       const t = (x / Math.max(1, r.width)) * (d || 0);
       try { ST.player && ST.player.seekTo(t, true); } catch (e) {}
+      if (ST.pending) {
+        ST.pending.t = Math.round(t * 100) / 100;
+        try { ST.player && ST.player.pauseVideo(); } catch (e) {}
+        const ce = $("#sync-clock"); if (ce) ce.textContent = fmtT(ST.pending.t);
+        render();
+      }
       const dot = $("#sync-bar-dot");
       if (dot && d) dot.style.left = (t / d) * 100 + "%";
       return t;
@@ -465,10 +529,11 @@
     const yt = v.yt || v.yt_id || (v.id && /^[A-Za-z0-9_-]{11}$/.test(v.id) ? v.id : "");
     if (!yt) return toast("이 영상의 유튜브 주소를 찾지 못했습니다");
     ST.mode = "resync"; ST.vid = v.id;
+    ST.lang = v.lang || "en";
     ST.url = "https://youtu.be/" + yt;
     ST.title = v.title || "";
     ST.items = v.segs.map((s) => ({ en: s.en || s.text || "", ko: s.ko || "" }));
-    ST.marks = []; ST.finished = false;
+    ST.marks = []; ST.finished = false; ST.pending = null;
     ST.need = ST.items.length * 2;
     ST.uploadedAid = ""; ST.durFixed = 0;
     show("s-sync");
@@ -479,10 +544,10 @@
 
   /* 취소: 지금까지 찍은 싱크를 버리고 학습 플레이어로 돌아간다. */
   function cancel() {
-    const had = ST.marks.length > 0;
+    const had = ST.marks.length > 0 || !!ST.pending;
     stopAll();
     hidePop();
-    ST.marks = []; ST.finished = false;
+    ST.marks = []; ST.finished = false; ST.pending = null;
     if (had) toast("싱크를 취소했습니다 · 기존 싱크가 유지됩니다");
     const A = App();
     if (ST.mode === "resync" && A.S && A.S.cur && A.S.cur.id === ST.vid) show("s-play");
@@ -492,6 +557,10 @@
   function bind() {
     $("#sync-tap").onclick = tap;
     $("#btn-sync-back").onclick = cancel;
+    const nm = $("#sync-nudge-minus");
+    if (nm) nm.onclick = () => nudgePending(-0.1);
+    const np = $("#sync-nudge-plus");
+    if (np) np.onclick = () => nudgePending(0.1);
     const br = $("#sync-retry");
     if (br) br.onclick = (e) => { e.stopPropagation(); if (popK >= 0) retrySentence(popK); };
     bindBar();
@@ -500,13 +569,17 @@
       url: ($("#sy-url") || {}).value || "",
       title: ($("#sy-title") || {}).value || "",
       text: ($("#sy-text") || {}).value || "",
+      lang: ($("#sy-lang") || {}).value || "",
     });
 
     document.addEventListener("keydown", (e) => {
       if (!$("#s-sync").classList.contains("is-active")) return;
       if ($("#sheet-sync-review").hidden === false) return;
       if (e.target.matches("input,textarea")) return;
-      if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); tap(); }
+      if (e.key === "ArrowLeft" && ST.pending) { e.preventDefault(); nudgePending(-0.1); }
+      else if (e.key === "ArrowRight" && ST.pending) { e.preventDefault(); nudgePending(0.1); }
+      else if (e.key === "Escape" && ST.pending) { e.preventDefault(); cancelPending(); }
+      else if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); tap(); }
       else if (e.key === "Backspace") { e.preventDefault(); undo(); }
     });
   }
@@ -514,5 +587,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
 
-  window.LangclipSync = { ST, start, auto, tap, undo, finish, resync, cancel, retrySentence };
+  window.LangclipSync = { ST, start, auto, tap, undo, nudgePending, cancelPending, finish, resync, cancel, retrySentence };
 })();
