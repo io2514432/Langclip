@@ -1367,7 +1367,7 @@ function gradeOf(t) {
 }
 
 /* ---- 다시 듣기: 파형 3줄 ---- */
-const MIX = { playing: "", raf: 0, t0: 0, dur: 1, audios: [], sources: [], meBuf: null, seq: 0, peaks: {}, prog: { ref: 0, me: 0, both: 0 } };
+const MIX = { playing: "", raf: 0, t0: 0, dur: 1, padTimer: 0, audios: [], sources: [], meBuf: null, seq: 0, peaks: {}, prog: { ref: 0, me: 0, both: 0 } };
 
 function mixCanvas(k) { return $(`.mix-cv[data-k="${k}"]`); }
 
@@ -1393,6 +1393,19 @@ function drawMixRow(k, prog) {
   g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.closePath(); g.fill();
 
   const mid = h / 2, half = h * 0.38;
+  if (SH.pad > 0 && SH.dur > SH.pad * 2) {
+    const x1 = (SH.pad / SH.dur) * w;
+    const x2 = ((SH.dur - SH.pad) / SH.dur) * w;
+    g.save();
+    g.strokeStyle = "rgba(255,255,255,.18)";
+    g.lineWidth = Math.max(1, dpr * 0.8);
+    g.setLineDash([3 * dpr, 3 * dpr]);
+    g.beginPath();
+    g.moveTo(x1, 2 * dpr); g.lineTo(x1, h - 2 * dpr);
+    g.moveTo(x2, 2 * dpr); g.lineTo(x2, h - 2 * dpr);
+    g.stroke();
+    g.restore();
+  }
   const ref = SH.ref, me = MIX.peaks[k] || MIX.peaks.me || new Float32Array(0);
 
   const drawWave = (arr, color, stroke, alpha) => {
@@ -1470,6 +1483,8 @@ async function peaksFor(kind) {
 
 function stopMix() {
   MIX.seq += 1;
+  clearTimeout(MIX.padTimer);
+  MIX.padTimer = 0;
   cancelAnimationFrame(MIX.raf);
   (MIX.sources || []).forEach((s) => {
     try { s.stop(); } catch {}
@@ -1492,8 +1507,10 @@ async function playMix(kind) {
   if (!S.cur || !S.seg) return;
   const seg = S.seg;
   const seq = ++MIX.seq;
-  const refDur = Math.max(0.4, seg.end - seg.start);
-  MIX.playing = kind; MIX.dur = refDur;
+  const pad = Number(SH.pad || 0);
+  const segDur = Math.max(0.4, seg.end - seg.start);
+  const refTotalDur = segDur + pad * 2;
+  MIX.playing = kind; MIX.dur = refTotalDur;
   const btn = $(`.mix-play[data-k="${kind}"]`);
   if (btn) { btn.classList.add("on"); btn.innerHTML = ic("i-pause", "ic xs"); }
 
@@ -1506,8 +1523,8 @@ async function playMix(kind) {
   await Promise.all(tasks);
   if (seq !== MIX.seq || MIX.playing !== kind) return;
 
-  const meDur = MIX.meBuf ? Math.max(0.4, MIX.meBuf.duration) : refDur;
-  const dur = kind === "me" ? meDur : (kind === "both" ? Math.max(refDur, meDur) : refDur);
+  const meDur = MIX.meBuf ? Math.max(0.4, MIX.meBuf.duration) : refTotalDur;
+  const dur = kind === "me" ? meDur : (kind === "both" ? Math.max(refTotalDur, meDur) : refTotalDur);
   MIX.dur = dur;
 
   const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
@@ -1527,20 +1544,25 @@ async function playMix(kind) {
         src.connect(ctx.destination);
         const offSec = Math.max(0, seg.start - Number(au.offset || 0));
         const avail = Math.max(0.05, SH.decoded.duration - offSec);
-        src.start(startAt, offSec, Math.min(refDur, avail));
+        src.start(startAt + pad, offSec, Math.min(segDur, avail));
         MIX.sources.push(src);
         usedWebAudio = true;
       } catch {}
     }
     if (!usedWebAudio) {
-      if (au && au.url) {
-        const a = new Audio(au.url);
-        try { a.currentTime = Math.max(0, seg.start - Number(au.offset || 0)); } catch {}
-        a.play().catch(() => {});
-        MIX.audios.push(a);
-      } else if (S.player && S.ready) {
-        try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
-      }
+      const startWallRef = () => {
+        if (seq !== MIX.seq || MIX.playing !== kind) return;
+        if (au && au.url) {
+          const a = new Audio(au.url);
+          try { a.currentTime = Math.max(0, seg.start - Number(au.offset || 0)); } catch {}
+          a.play().catch(() => {});
+          MIX.audios.push(a);
+        } else if (S.player && S.ready) {
+          try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+        }
+      };
+      if (pad > 0) MIX.padTimer = setTimeout(startWallRef, Math.round(pad * 1000));
+      else startWallRef();
     }
   }
 

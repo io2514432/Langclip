@@ -1,5 +1,24 @@
 /* Langclip · 채점 UI (파형·녹음·백지테스트) — app.js 에서 분리 (v8.14.8) */
 
+const SH_PAD = 0.5;
+
+function padWave(raw, segDur, pad, N = 260) {
+  const out = new Float32Array(N);
+  const srcLen = raw ? raw.length : 0;
+  if (srcLen < 2 || segDur <= 0 || pad <= 0) return raw || out;
+  const total = segDur + pad * 2;
+  for (let i = 0; i < N; i++) {
+    const t = (i / (N - 1)) * total;
+    if (t < pad || t > pad + segDur) continue;
+    const p = ((t - pad) / segDur) * (srcLen - 1);
+    const i0 = Math.max(0, Math.min(srcLen - 1, Math.floor(p)));
+    const i1 = Math.max(0, Math.min(srcLen - 1, i0 + 1));
+    const f = p - i0;
+    out[i] = raw[i0] * (1 - f) + raw[i1] * f;
+  }
+  return out;
+}
+
 /* ================= 파형 ================= */
 function sizeWave() {
   const cv = $("#wv-cv");
@@ -73,6 +92,20 @@ function drawWave() {
   g.strokeStyle = "rgba(255,255,255,.3)";
   g.lineWidth = Math.max(1, dpr * 0.8);
   g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
+
+  if (SH.pad > 0 && SH.dur > SH.pad * 2) {
+    const x1 = (SH.pad / SH.dur) * w;
+    const x2 = ((SH.dur - SH.pad) / SH.dur) * w;
+    g.save();
+    g.strokeStyle = "rgba(255,255,255,.2)";
+    g.lineWidth = Math.max(1, dpr * 0.8);
+    g.setLineDash([3 * dpr, 3 * dpr]);
+    g.beginPath();
+    g.moveTo(x1, 3 * dpr); g.lineTo(x1, h - 3 * dpr);
+    g.moveTo(x2, 3 * dpr); g.lineTo(x2, h - 3 * dpr);
+    g.stroke();
+    g.restore();
+  }
 
   const N = SH.ref.length;
   if (N > 2) {
@@ -191,6 +224,8 @@ async function ensureDecoded(url) {
 }
 
 function stopOriginal() {
+  clearTimeout(SH.padTimer);
+  SH.padTimer = 0;
   if (SH.bufSrc) {
     try { SH.bufSrc.stop(); } catch {}
     try { SH.bufSrc.disconnect(); } catch {}
@@ -198,10 +233,11 @@ function stopOriginal() {
   }
   if (SH.audio) { try { SH.audio.pause(); } catch {} }
 }
-async function playOriginalSeg(seg) {
+async function playOriginalSeg(seg, delaySec = 0) {
   const au = S.cur && S.cur.audio;
   if (!au || !au.url) return null;
   const offSec = Math.max(0, seg.start - Number(au.offset || 0));
+  const segDur = SH.segDur || Math.max(0.6, seg.end - seg.start);
 
   if (SH.decoded && SH.audioUrl === au.url) {
     try {
@@ -212,11 +248,11 @@ async function playOriginalSeg(seg) {
       src.buffer = SH.decoded;
       src.connect(ctx.destination);
       const avail = Math.max(0.05, SH.decoded.duration - offSec);
-      const playDur = Math.min(SH.dur, avail);
+      const playDur = Math.min(segDur, avail);
       const startAt = ctx.currentTime + 0.02;
-      src.start(startAt, offSec, playDur);
+      src.start(startAt + delaySec, offSec, playDur);
       SH.bufSrc = src;
-      return { mode: "webaudio", ctx, startAt, dur: playDur };
+      return { mode: "webaudio", ctx, startAt, dur: SH.dur };
     } catch {}
   }
 
@@ -225,7 +261,14 @@ async function playOriginalSeg(seg) {
   try {
     SH.audio.pause();
     SH.audio.currentTime = offSec;
-    await SH.audio.play().catch(() => {});
+    if (delaySec > 0) {
+      clearTimeout(SH.padTimer);
+      SH.padTimer = setTimeout(() => {
+        if (SH.phase === "listen" && SH.audio) SH.audio.play().catch(() => {});
+      }, Math.round(delaySec * 1000));
+    } else {
+      await SH.audio.play().catch(() => {});
+    }
     return { mode: "wall", t0: performance.now() };
   } catch { return null; }
 }
@@ -251,25 +294,29 @@ async function startShadow() {
 
   const seg = S.seg;
   const au = S.cur.audio;
-  SH.dur = Math.max(0.6, seg.end - seg.start);
+  SH.pad = SH_PAD;
+  SH.segDur = Math.max(0.6, seg.end - seg.start);
+  SH.dur = SH.segDur + SH.pad * 2;
   SH.user = [];
   SH.playT = 0;
   SH.score = null;
 
   openWave(`${S.idx + 1}. ${seg.en || seg.text || ""}`);
 
+  let rawRef;
   if (au && au.url) {
     waveState("준비", "load");
     try {
       const buf = await ensureDecoded(au.url);
       const off = Number(au.offset || 0);
-      SH.ref = peaksFromBuffer(buf, seg.start - off, seg.end - off);
+      rawRef = peaksFromBuffer(buf, seg.start - off, seg.end - off);
     } catch {
-      SH.ref = refEnvelope(seg.en || seg.text);
+      rawRef = refEnvelope(seg.en || seg.text);
     }
   } else {
-    SH.ref = refEnvelope(seg.en || seg.text);
+    rawRef = refEnvelope(seg.en || seg.text);
   }
+  SH.ref = padWave(rawRef, SH.segDur, SH.pad, 260);
   drawWave();
 
   // 다시 하기: 듣기 생략하고 바로 카운트다운
@@ -283,15 +330,19 @@ async function startShadow() {
     return;
   }
 
-  // 1) 듣기 — 디코딩된 AudioBuffer 기준 정밀 동기화 (지연 0)
+  // 1) 듣기 — 앞 0.5s 런웨이 후 AudioBuffer 기준 정밀 동기화
   SH.phase = "listen";
   waveState("듣기", "listen");
   $("#wv-skip").hidden = false;
   pausePlayer();
-  let playInfo = await playOriginalSeg(seg);
+  let playInfo = await playOriginalSeg(seg, SH.pad);
   if (SH.phase !== "listen") { stopOriginal(); return; }
   if (!playInfo) {
-    try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+    SH.padTimer = setTimeout(() => {
+      if (SH.phase === "listen") {
+        try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+      }
+    }, Math.round(SH.pad * 1000));
     playInfo = { mode: "wall", t0: performance.now() };
   }
 
@@ -305,7 +356,7 @@ async function startShadow() {
       SH.playT = Math.min(SH.dur, el);
       $("#wv-time").textContent = `${SH.playT.toFixed(1)}s / ${SH.dur.toFixed(1)}s`;
       drawWave();
-      if (el >= SH.dur + 0.08 || (playInfo.ctx.currentTime - playInfo.startAt) >= SH.dur + 0.25) {
+      if (el >= SH.dur + 0.06 || (playInfo.ctx.currentTime - playInfo.startAt) >= SH.dur + 0.22) {
         endListen();
         return;
       }
@@ -438,7 +489,7 @@ async function beginTake() {
 
     drawWave();
     $("#wv-time").textContent = `${SH.playT.toFixed(1)}s / ${SH.dur.toFixed(1)}s`;
-    if (el >= SH.dur + 0.15) { stopTake(); return; }
+    if (el >= SH.dur + 0.05) { stopTake(); return; }
     SH.raf = requestAnimationFrame(loop);
   };
   loop();
