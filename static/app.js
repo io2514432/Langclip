@@ -1918,7 +1918,12 @@ function bind() {
   const bCd = null;
   const bFl = null;
   const bNudge = $("#btn-nudge");
-  if (bNudge) bNudge.onclick = () => { try { nudgeToggle(); } catch (e) { toast("열지 못했습니다: " + e.message, 3200); } };
+  if (bNudge) bNudge.onclick = () => {
+    if (!S.cur) return toast("먼저 영상을 열어주세요");
+    if (!window.LangclipSync || !window.LangclipSync.resync) return toast("싱크 모듈을 불러오지 못했습니다");
+    try { pausePlayer(); } catch (e) {}
+    try { window.LangclipSync.resync({ video: S.cur }); } catch (e) { toast("열지 못했습니다: " + e.message, 3200); }
+  };
   $$("#segadj .mode").forEach((b) => {
     b.onclick = () => nudgeMode(b.dataset.mode);
   });
@@ -2439,9 +2444,10 @@ document.addEventListener("click", async (e) => {
 })();
 
 window.loadYT = loadYT;
+function dropScriptCache(id) { if (id) delete SCRC[id]; }
 window.LangclipApp = {
   S, show, toast, esc, fmt, jsonPost, api, loadHome, loadVideos, openVideo,
-  startTick, stopTick, sizeVideo, reloadNotes, mmss, pausePlayer, loadYT, ic,
+  startTick, stopTick, sizeVideo, reloadNotes, mmss, pausePlayer, loadYT, ic, dropScriptCache,
 };
 
 

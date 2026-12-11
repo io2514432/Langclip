@@ -2288,3 +2288,39 @@ body.tab-home #head-streak{display:none!important}
   font-size:14px;font-weight:650;min-height:48px;padding:14px 16px;
 }
 #s-result #btn-result-close:active{background:none;transform:none;opacity:.6}
+
+/* ================= v8.14.37 · 편집 모드 숫자 박스 제거 · 저장/취소 버튼 정리 ================= */
+.ed-head b{width:auto;height:auto;min-width:16px;padding:0;background:none;border-radius:0;
+  font-size:10.5px;font-weight:800;color:var(--sky-d)}
+.ed-time input{width:46px;height:auto;padding:0;border:0;border-radius:0;background:transparent;
+  box-shadow:none;font-size:11px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.ed-time input:focus{outline:1px dashed var(--sky);outline-offset:2px}
+.ed-actions{gap:10px;margin-top:12px}
+.ed-actions .btn{flex:1;height:40px;padding:0 16px;margin:0;font-size:13px;border-radius:12px;letter-spacing:-.01em}
+.ed-actions .btn.primary{box-shadow:0 6px 16px -8px rgba(14,165,233,.55)}
+
+/* v8.14.38 · 편집 저장/취소 버튼 — 그라데이션·그림자 제거(flat) */
+.ed-actions .btn{background-image:none;box-shadow:none}
+.ed-actions .btn.primary{background-color:var(--brand);background-image:none;box-shadow:none}
+.ed-actions .btn.ghost{background:#F2F4F6;color:#334155;border:1px solid #E5E9EF;box-shadow:none}
+
+/* ================= v8.14.39 · 싱크 캘리브레이션 개편 ================= */
+.sync-cancel{display:flex;align-items:center;justify-content:center;height:34px;padding:0 16px;
+  border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(8,20,32,.55);
+  color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;backdrop-filter:blur(8px)}
+.sync-cancel:active{transform:scale(.96)}
+.sync-barwrap{position:relative;margin:6px 14px 2px}
+.sbar{position:relative;height:22px;border-radius:11px;background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.18);cursor:pointer;touch-action:none}
+.sbar-blue{position:absolute;inset:2px;pointer-events:none}
+.sbar-blue i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:6px;
+  background:var(--brand,#0095F6)}
+.sbar-dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none}
+.sync-pop{position:absolute;bottom:28px;z-index:6}
+.sync-pop .vbtn.sm{margin:0;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+
+/* v8.14.40 · 상단 지정 현황 — 타임스탬프 없이 자막만 */
+.sd-item{display:flex;align-items:baseline;gap:6px;text-align:left;font-size:11.5px;
+  line-height:1.45;color:rgba(255,255,255,.85);padding:2px 0}
+.sd-item b{color:#7BD8FF;font-size:10px;flex:0 0 auto}

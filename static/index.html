@@ -7,7 +7,7 @@
 <title>Langclip — 문장별 셰도잉</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237BD8FF'/%3E%3Cstop offset='1' stop-color='%230EA5E9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16 5.6c7.4 0 13.3 4.6 13.3 10.4S23.4 26.4 16 26.4c-1.3 0-2.6-.14-3.8-.41l-5.2 2.3 1.2-5c-2.8-1.9-4.6-4.6-4.6-7.7C3.6 9.9 8.6 5.6 16 5.6z' fill='url(%23g)'/%3E%3Ccircle cx='12.2' cy='16.2' r='1.8' fill='%23fff'/%3E%3Ccircle cx='19.8' cy='16.2' r='1.8' fill='%23fff'/%3E%3Cpath d='M13.7 19.9q2.3 2 4.6 0' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.36" />
+<link rel="stylesheet" href="/style.css?v=8.14.40" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -164,18 +164,6 @@
             <div class="vcount" id="p-count">1 / 1</div>
           </div>
 
-                      <div class="segadj top" id="segadj" hidden>
-              <span class="segadj-lab">자막</span>
-              <button class="mode" data-mode="end">끝</button>
-              <button class="mode" data-mode="start">시작</button>
-              <button class="mode on" data-mode="seg">구간</button>
-              <button class="vbtn xs" data-nudge="-0.5">−0.5</button>
-              <button class="vbtn xs" data-nudge="-0.1">−0.1</button>
-              <button class="vbtn xs" data-nudge="0.1">+0.1</button>
-              <button class="vbtn xs" data-nudge="0.5">+0.5</button>
-              <button class="vbtn xs" id="segadj-all" title="모든 문장을 함께 옮깁니다">모두</button>
-              <span class="segadj-hint" id="segadj-hint"></span>
-            </div>
 
           <div class="vrail">
             <button class="rail" id="btn-script" title="전체 스크립트">
@@ -193,7 +181,7 @@
             <button class="rail" id="btn-phrase" title="숙어 설정" hidden>
               <svg class="ic"><use href="#i-quote"/></svg><span class="rail-lab">숙어</span>
             </button>
-            <button class="rail" id="btn-nudge" title="자막 싱크 미세조정" hidden>
+            <button class="rail" id="btn-nudge" title="싱크 다시 맞추기" hidden>
               <svg class="ic"><use href="#i-list"/></svg><span class="rail-lab">싱크</span>
             </button>
             <button class="rail" id="btn-shadow" title="쉐도잉 (다시 누르면 취소)">
@@ -402,13 +390,13 @@
           <div class="vshade"></div>
 
           <div class="vtop">
-            <button class="vback" id="btn-sync-back"><svg class="ic"><use href="#i-left"/></svg></button>
+            <button class="sync-cancel" id="btn-sync-back">취소</button>
             <div class="vtitle" id="sync-title">싱크 맞추기</div>
             <div class="vcount" id="sync-count">0 / 0</div>
           </div>
 
           <div class="sync-panel">
-            <div class="sync-lab" id="sync-step">문장이 끝나는 순간에 누르세요</div>
+            <div class="sync-lab" id="sync-step">1번 문장이 시작되는 순간에 누르세요</div>
             <div class="sync-en" id="sync-en">—</div>
             <div class="sync-ko" id="sync-ko"></div>
             <div class="sync-done" id="sync-done"></div>
@@ -417,12 +405,11 @@
           <div class="sync-bottom">
             <div class="sync-clock"><b id="sync-clock">0:00.0</b></div>
             <div class="sync-row">
-              <button class="vbtn" id="sync-undo" title="마지막 지점 지우기 (Backspace)">되돌리기</button>
-              <button class="sync-tap" id="sync-tap"><span>이 지점에서 문장 끊기</span><em>SPACE</em></button>
-              <button class="vbtn" id="sync-play" title="재생/일시정지 (→)"><svg class="ic"><use href="#i-play"/></svg></button>
+              <button class="sync-tap" id="sync-tap"><span>이 지점에서 문장 시작</span><em>SPACE</em></button>
             </div>
-            <div class="sync-opts">
-              <button class="vbtn sm" id="sync-speed">1.0x</button>
+            <div class="sync-barwrap">
+              <div class="sbar" id="sync-bar"><div class="sbar-blue" id="sync-bar-blue"></div><div class="sbar-dot" id="sync-bar-dot"></div></div>
+              <div class="sync-pop" id="sync-pop" hidden><button class="vbtn sm" id="sync-retry">재시도</button></div>
             </div>
           </div>
         </div>
@@ -800,11 +787,11 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.36"></script>
-<script src="/player.js?v=8.14.36"></script>
-<script src="/light.js?v=8.14.36"></script>
-<script src="/scoring.js?v=8.14.36"></script>
-<script src="/app.js?v=8.14.36"></script>
-<script src="/sync.js?v=8.14.36"></script>
+<script src="/util.js?v=8.14.40"></script>
+<script src="/player.js?v=8.14.40"></script>
+<script src="/light.js?v=8.14.40"></script>
+<script src="/scoring.js?v=8.14.40"></script>
+<script src="/app.js?v=8.14.40"></script>
+<script src="/sync.js?v=8.14.40"></script>
 </body>
 </html>
