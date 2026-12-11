@@ -22,7 +22,7 @@ public class MainActivity extends BridgeActivity {
     private long lastBackPressAt = 0L;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         // Keep screen awake during video playback and shadowing practice.
