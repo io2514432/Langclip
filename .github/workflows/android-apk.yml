@@ -1,0 +1,94 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Langclip GCP HTTPS server URL"
+        required: false
+        default: "https://35.209.183.118.sslip.io"
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-apk.yml"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Override server URL if provided
+        if: ${{ inputs.server_url != '' }}
+        env:
+          INPUT_SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const raw = (process.env.INPUT_SERVER_URL || "").trim();
+            if (!raw) process.exit(0);
+            const cleanUrl = raw.replace(/\/+$/, "");
+            const parsed = new URL(cleanUrl);
+
+            const capPath = "mobile/capacitor.config.json";
+            const cap = JSON.parse(fs.readFileSync(capPath, "utf8"));
+            cap.server = cap.server || {};
+            cap.server.url = cleanUrl;
+            const nav = Array.isArray(cap.server.allowNavigation) ? cap.server.allowNavigation : [];
+            const ytHosts = nav.filter((h) => h.includes("youtube") || h.includes("googlevideo") || h.includes("ytimg") || h.includes("google.com"));
+            cap.server.allowNavigation = [parsed.hostname, ...new Set(ytHosts)];
+            fs.writeFileSync(capPath, JSON.stringify(cap, null, 2) + "\n");
+
+            for (const htmlPath of ["mobile/www/index.html", "mobile/www/offline.html"]) {
+              let html = fs.readFileSync(htmlPath, "utf8");
+              html = html.replace(/const SERVER_URL = "[^"]*";/, `const SERVER_URL = "${cleanUrl}";`);
+              fs.writeFileSync(htmlPath, html);
+            }
+            console.log("Updated server URL to", cleanUrl);
+          '
+
+      - name: Install dependencies and build Capacitor Android project
+        working-directory: mobile
+        run: |
+          npm install
+          npm run prepare:assets
+          npx cap add android
+          npx capacitor-assets generate --android
+          npx cap sync android
+          npm run android:patch
+
+      - name: Build Debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Package APK artifact
+        run: |
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk dist/Langclip-android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Langclip-android-apk
+          path: dist/Langclip-android.apk
+          retention-days: 30

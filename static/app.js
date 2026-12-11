@@ -2702,4 +2702,29 @@ stopAudioBar = function () {
       setTimeout(obShow, wait);
     }
   } catch (e) {}
+
+  window.__langclipBack = function () {
+    const ob = $("#ob");
+    if (ob && !ob.hidden) { obClose(); return true; }
+    const cele = $("#cele");
+    if (cele && !cele.hidden) { cele.hidden = true; return true; }
+    const wp = $("#word-pop");
+    if (wp && !wp.hidden) { closeWord(); return true; }
+    const sheet = document.querySelector(".sheet-wrap:not([hidden])");
+    if (sheet) { sheet.hidden = true; return true; }
+    if (typeof SH !== "undefined" && SH.phase && SH.phase !== "idle") {
+      closeWave(true);
+      return true;
+    }
+    const act = document.querySelector(".screen.is-active");
+    if (!act || act.id === "s-home") return false;
+    if (act.id === "s-verify" || act.id === "s-result" || act.id === "s-script") {
+      show(S.cur ? "s-play" : "s-home");
+      return true;
+    }
+    if (act.id === "s-study") { show("s-deck"); return true; }
+    if (act.id === "s-deck") { show("s-notes"); return true; }
+    show("s-home");
+    return true;
+  };
 })();

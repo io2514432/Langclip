@@ -32,3 +32,9 @@ _*
 
 # --- 예외: 공통 실행 헬퍼
 !_py.bat
+
+# --- Android / Capacitor (CI 빌드 산출물)
+mobile/node_modules/
+mobile/android/
+mobile/assets/*.png
+dist/

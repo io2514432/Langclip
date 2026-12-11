@@ -1,0 +1,23 @@
+{
+  "appId": "app.langclip.android",
+  "appName": "Langclip",
+  "webDir": "www",
+  "server": {
+    "url": "https://35.209.183.118.sslip.io",
+    "cleartext": false,
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "35.209.183.118.sslip.io",
+      "*.youtube.com",
+      "*.youtube-nocookie.com",
+      "*.googlevideo.com",
+      "*.ytimg.com",
+      "*.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "backgroundColor": "#FFFFFF"
+  }
+}
