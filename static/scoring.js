@@ -188,19 +188,43 @@ async function ensureDecoded(url) {
 }
 
 function stopOriginal() {
+  if (SH.bufSrc) {
+    try { SH.bufSrc.stop(); } catch {}
+    try { SH.bufSrc.disconnect(); } catch {}
+    SH.bufSrc = null;
+  }
   if (SH.audio) { try { SH.audio.pause(); } catch {} }
 }
-function playOriginalSeg(seg) {
+async function playOriginalSeg(seg) {
   const au = S.cur && S.cur.audio;
-  if (!au || !au.url) return false;
+  if (!au || !au.url) return null;
+  const offSec = Math.max(0, seg.start - Number(au.offset || 0));
+
+  if (SH.decoded && SH.audioUrl === au.url) {
+    try {
+      const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
+      if (ctx.state === "suspended") await ctx.resume();
+      stopOriginal();
+      const src = ctx.createBufferSource();
+      src.buffer = SH.decoded;
+      src.connect(ctx.destination);
+      const avail = Math.max(0.05, SH.decoded.duration - offSec);
+      const playDur = Math.min(SH.dur, avail);
+      const startAt = ctx.currentTime + 0.02;
+      src.start(startAt, offSec, playDur);
+      SH.bufSrc = src;
+      return { mode: "webaudio", ctx, startAt, dur: playDur };
+    } catch {}
+  }
+
   if (!SH.audio) SH.audio = new Audio();
   if (SH.audio.src !== au.url) SH.audio.src = au.url;
   try {
     SH.audio.pause();
-    SH.audio.currentTime = Math.max(0, seg.start - Number(au.offset || 0));
-    SH.audio.play().catch(() => {});
-    return true;
-  } catch { return false; }
+    SH.audio.currentTime = offSec;
+    await SH.audio.play().catch(() => {});
+    return { mode: "wall", t0: performance.now() };
+  } catch { return null; }
 }
 
 /* ---------------- 쉐도잉 본체 ---------------- */
@@ -255,24 +279,39 @@ async function startShadow() {
     return;
   }
 
-  // 1) 듣기 — 벽시계 기준(원본 음성이 짧아도 반드시 끝난다)
+  // 1) 듣기 — 디코딩된 AudioBuffer 기준 정밀 동기화 (지연 0)
   SH.phase = "listen";
   waveState("듣기", "listen");
   $("#wv-skip").hidden = false;
   pausePlayer();
-  await new Promise((r) => setTimeout(r, 40));
-  playOriginalSeg(seg) || (() => { try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {} })();
+  let playInfo = await playOriginalSeg(seg);
+  if (SH.phase !== "listen") { stopOriginal(); return; }
+  if (!playInfo) {
+    try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+    playInfo = { mode: "wall", t0: performance.now() };
+  }
 
-  const t0 = performance.now();
   cancelAnimationFrame(SH.raf);
   const listen = () => {
     if (SH.phase !== "listen") return;
-    const el = (performance.now() - t0) / 1000;
-    const target = Math.min(SH.dur, el);
-    SH.playT = SH.playT + (target - SH.playT) * 0.55;
-    $("#wv-time").textContent = `${SH.playT.toFixed(1)}s / ${SH.dur.toFixed(1)}s`;
-    drawWave();
-    if (el >= SH.dur + 0.2) { endListen(); return; }
+    let el = 0;
+    if (playInfo.mode === "webaudio") {
+      const lat = Math.min(0.15, Math.max(0, Number(playInfo.ctx.outputLatency || playInfo.ctx.baseLatency || 0)));
+      el = Math.max(0, playInfo.ctx.currentTime - playInfo.startAt - lat);
+      SH.playT = Math.min(SH.dur, el);
+      $("#wv-time").textContent = `${SH.playT.toFixed(1)}s / ${SH.dur.toFixed(1)}s`;
+      drawWave();
+      if (el >= SH.dur + 0.08 || (playInfo.ctx.currentTime - playInfo.startAt) >= SH.dur + 0.25) {
+        endListen();
+        return;
+      }
+    } else {
+      el = (performance.now() - playInfo.t0) / 1000;
+      SH.playT = Math.min(SH.dur, el);
+      $("#wv-time").textContent = `${SH.playT.toFixed(1)}s / ${SH.dur.toFixed(1)}s`;
+      drawWave();
+      if (el >= SH.dur + 0.2) { endListen(); return; }
+    }
     SH.raf = requestAnimationFrame(listen);
   };
   listen();
@@ -397,28 +436,58 @@ function onTakeStop() {
   lightPreScore();
 }
 
-/* ================= 진폭 파형 채점 (v8.14.29) ================= */
-/* 원본 구간과 내 녹음의 "진폭 포락선"만 비교한다. 음소·내용은 보지 않으므로
-   말이 달라도 리듬(강약 배치)이 비슷하면 점수가 나온다. */
+/* ================= 진폭 파형 채점 (v8.14.44) ================= */
+/* RMS + 92퍼센타일 정규화 + 좁은 폭 DTW 로 리듬·강약 차이를 자연스럽게 채점한다. */
 
 const ENV_N = 64;          // 포락선 샘플 수
-const ENV_D0 = 0.30;       // 점수 곡선: 100 * exp(-d / ENV_D0)
+const ENV_D0 = 0.36;       // 점수 곡선: 100 * exp(-(d / ENV_D0)^1.35)
 
-function envOfPcm(ch, n) {
+function envNormalizeP92(arr) {
+  const n = arr.length;
   const out = new Float32Array(n);
-  if (!ch || !ch.length) return out;
-  const step = ch.length / n;
-  let peak = 0;
-  for (let i = 0; i < n; i++) {
-    const s = Math.floor(i * step);
-    const e = Math.min(ch.length, Math.max(s + 1, Math.floor((i + 1) * step)));
-    let m = 0;
-    for (let k = s; k < e; k++) { const v = Math.abs(ch[k]); if (v > m) m = v; }
-    out[i] = m;
-    if (m > peak) peak = m;
-  }
-  if (peak > 0) for (let i = 0; i < n; i++) out[i] = out[i] / peak;
+  if (!n) return out;
+  const sorted = Array.from(arr).sort((a, b) => a - b);
+  const mx = sorted[n - 1] || 0;
+  const p92 = sorted[Math.min(n - 1, Math.floor(n * 0.92))] || 0;
+  const scale = p92 > 1e-6 ? p92 : mx;
+  if (scale <= 1e-6) return out;
+  for (let i = 0; i < n; i++) out[i] = Math.min(1, Math.max(0, arr[i] / scale));
   return out;
+}
+
+function envSmooth(arr) {
+  const n = arr.length;
+  if (n < 3) return new Float32Array(arr);
+  let cur = new Float32Array(arr);
+  for (let pass = 0; pass < 2; pass++) {
+    const nxt = new Float32Array(n);
+    nxt[0] = (cur[0] * 3 + cur[1]) / 4;
+    for (let i = 1; i < n - 1; i++) nxt[i] = cur[i - 1] * 0.25 + cur[i] * 0.5 + cur[i + 1] * 0.25;
+    nxt[n - 1] = (cur[n - 2] + cur[n - 1] * 3) / 4;
+    cur = nxt;
+  }
+  return cur;
+}
+
+function rmsEnvSlice(ch, startSample, endSample, n) {
+  const out = new Float32Array(n);
+  if (!ch || !ch.length) return { env: out, rawPeak: 0 };
+  const a = Math.max(0, Math.min(ch.length, Math.floor(startSample)));
+  const b = Math.max(a + 1, Math.min(ch.length, Math.floor(endSample)));
+  const span = b - a;
+  if (span <= 0) return { env: out, rawPeak: 0 };
+  const step = span / n;
+  let rawPeak = 0;
+  for (let i = 0; i < n; i++) {
+    const s = a + Math.floor(i * step);
+    const e = Math.min(b, Math.max(s + 1, a + Math.floor((i + 1) * step)));
+    let ss = 0;
+    for (let k = s; k < e; k++) { const v = ch[k]; ss += v * v; }
+    const rms = Math.sqrt(ss / Math.max(1, e - s));
+    out[i] = rms;
+    if (rms > rawPeak) rawPeak = rms;
+  }
+  return { env: envNormalizeP92(envSmooth(out)), rawPeak };
 }
 
 /* 앞뒤 무음을 잘라낸 뒤 n개로 다시 샘플링 (길이 차이는 정규화 → 템포 무관) */
@@ -426,8 +495,8 @@ function envTrimResample(a, n) {
   const N = a.length;
   let mx = 0;
   for (let i = 0; i < N; i++) if (a[i] > mx) mx = a[i];
-  if (mx <= 1e-4) return new Float32Array(n);
-  const th = mx * 0.12;
+  if (mx <= 1e-4) return { env: new Float32Array(n), activeRatio: 0 };
+  const th = mx * 0.10;
   let s = 0, e = N - 1;
   while (s < N && a[s] < th) s++;
   while (e > s && a[e] < th) e--;
@@ -441,19 +510,34 @@ function envTrimResample(a, n) {
     const t = p - i0;
     out[i] = a[i0] * (1 - t) + a[i1] * t;
   }
-  let peak = 0;
-  for (let i = 0; i < n; i++) if (out[i] > peak) peak = out[i];
-  if (peak > 0) for (let i = 0; i < n; i++) out[i] = out[i] / peak;
-  return out;
+  return {
+    env: envNormalizeP92(out),
+    activeRatio: Math.max(0.01, (e - s + 1) / Math.max(1, N)),
+  };
 }
 
-/* 두 포락선의 평균 절대차 (0 = 완전 동일) */
-function envDistance(a, b) {
-  const n = Math.min(a.length, b.length);
-  if (!n) return 1;
-  let s = 0;
-  for (let i = 0; i < n; i++) s += Math.abs(a[i] - b[i]);
-  return s / n;
+/* 좁은 폭 DTW 거리 (미세한 박자 밀림/당김 허용) */
+function envDtwDistance(a, b) {
+  const n = a.length, m = b.length;
+  if (!n || !m) return 1;
+  const band = Math.max(8, Math.floor(Math.max(n, m) * 0.22));
+  let prev = new Float64Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = Infinity;
+  prev[0] = 0;
+  for (let i = 1; i <= n; i++) {
+    const cur = new Float64Array(m + 1);
+    for (let j = 0; j <= m; j++) cur[j] = Infinity;
+    const lo = Math.max(1, i - band);
+    const hi = Math.min(m, i + band);
+    const ai = a[i - 1];
+    for (let j = lo; j <= hi; j++) {
+      let mn = prev[j] < prev[j - 1] ? prev[j] : prev[j - 1];
+      if (cur[j - 1] < mn) mn = cur[j - 1];
+      cur[j] = Math.abs(ai - b[j - 1]) + mn;
+    }
+    prev = cur;
+  }
+  return prev[m] / Math.max(n, m);
 }
 
 /* 무음 비율 기반 진단값 (점수 미반영) */
@@ -470,21 +554,43 @@ async function envScore(seg) {
   if (!au || !au.url) throw new Error("원본 오디오가 없습니다");
   const buf = await ensureDecoded(au.url);
   const off = Number(au.offset || 0);
-  const refRaw = peaksFromBuffer(buf, Math.max(0, seg.start - off), Math.max(0.1, seg.end - off), ENV_N * 2);
+  const refStart = Math.max(0, seg.start - off);
+  const refEnd = Math.max(refStart + 0.1, seg.end - off);
+  const refSegDur = Math.max(0.1, refEnd - refStart);
+  const refInfo = rmsEnvSlice(
+    buf.getChannelData(0),
+    refStart * buf.sampleRate,
+    refEnd * buf.sampleRate,
+    ENV_N * 2
+  );
   const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
   const dec = await ctx.decodeAudioData(await S.takeBlob.arrayBuffer());
-  const takeRaw = envOfPcm(dec.getChannelData(0), ENV_N * 2);
-  const refE = envTrimResample(refRaw, ENV_N);
-  const takeE = envTrimResample(takeRaw, ENV_N);
-  const d = envDistance(refE, takeE);
-  const score = Math.max(0, Math.min(100, 100 * Math.exp(-d / ENV_D0)));
+  const takeCh = dec.getChannelData(0);
+  const takeInfo = rmsEnvSlice(takeCh, 0, takeCh.length, ENV_N * 2);
+
+  const refTrim = envTrimResample(refInfo.env, ENV_N);
+  const takeTrim = envTrimResample(takeInfo.env, ENV_N);
+  const refActiveDur = refSegDur * refTrim.activeRatio;
+  const takeActiveDur = (dec.duration || (takeCh.length / dec.sampleRate)) * takeTrim.activeRatio;
+
+  let d = 1;
+  let score = 10;
+  if (takeInfo.rawPeak >= 0.008 && takeActiveDur >= 0.18) {
+    d = envDtwDistance(refTrim.env, takeTrim.env);
+    score = 100 * Math.exp(-Math.pow(d / ENV_D0, 1.35));
+    const ratio = takeActiveDur / Math.max(0.25, refActiveDur);
+    if (ratio < 0.45) score *= Math.max(0.35, ratio / 0.45);
+    else if (ratio > 2.3) score *= Math.max(0.5, 2.3 / ratio);
+    score = Math.max(0, Math.min(100, score));
+  }
+
   return {
     score: score,
     sim: score,
-    flu: envFluency(takeE),
+    flu: envFluency(takeTrim.env),
     d: d,
     alpha: 1,
-    env: { ref: Array.from(refE), take: Array.from(takeE) },
+    env: { ref: Array.from(refTrim.env), take: Array.from(takeTrim.env) },
   };
 }
 
