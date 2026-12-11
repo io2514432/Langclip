@@ -1346,6 +1346,7 @@ function renderResult(r) {
   $("#grade").textContent = "";
   $("#verdict").textContent = "";
   MIX.peaks = {};
+  MIX.meBuf = null;
   $("#mix-hint").textContent = "";
   initMixUI();
   const dl = $("#dl-take");
@@ -1366,7 +1367,7 @@ function gradeOf(t) {
 }
 
 /* ---- 다시 듣기: 파형 3줄 ---- */
-const MIX = { playing: "", raf: 0, t0: 0, dur: 1, audios: [], peaks: {}, prog: { ref: 0, me: 0, both: 0 } };
+const MIX = { playing: "", raf: 0, t0: 0, dur: 1, audios: [], sources: [], meBuf: null, seq: 0, peaks: {}, prog: { ref: 0, me: 0, both: 0 } };
 
 function mixCanvas(k) { return $(`.mix-cv[data-k="${k}"]`); }
 
@@ -1435,11 +1436,13 @@ function drawAllMix(prog) {
 }
 
 async function peaksFor(kind) {
-  if (MIX.peaks[kind]) return MIX.peaks[kind];
+  if (kind === "me" && MIX.peaks.me && MIX.meBuf) return MIX.peaks.me;
+  if (kind !== "me" && MIX.peaks[kind]) return MIX.peaks[kind];
   if (kind === "me" && S.takeBlob) {
     try {
       const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
-      const buf = await ctx.decodeAudioData(await S.takeBlob.arrayBuffer());
+      const buf = MIX.meBuf || await ctx.decodeAudioData(await S.takeBlob.arrayBuffer());
+      MIX.meBuf = buf;
       const N = 260, out = new Float32Array(N), ch = buf.getChannelData(0);
       const step = Math.max(1, Math.floor(ch.length / N));
       let peak = 0;
@@ -1466,7 +1469,13 @@ async function peaksFor(kind) {
 }
 
 function stopMix() {
+  MIX.seq += 1;
   cancelAnimationFrame(MIX.raf);
+  (MIX.sources || []).forEach((s) => {
+    try { s.stop(); } catch {}
+    try { s.disconnect(); } catch {}
+  });
+  MIX.sources = [];
   (MIX.audios || []).forEach((a) => { try { a.pause(); } catch {} });
   MIX.audios = [];
   pausePlayer();
@@ -1482,39 +1491,98 @@ async function playMix(kind) {
   stopMix();
   if (!S.cur || !S.seg) return;
   const seg = S.seg;
-  const dur = Math.max(0.4, seg.end - seg.start);
-  MIX.playing = kind; MIX.dur = dur; MIX.t0 = performance.now();
+  const seq = ++MIX.seq;
+  const refDur = Math.max(0.4, seg.end - seg.start);
+  MIX.playing = kind; MIX.dur = refDur;
   const btn = $(`.mix-play[data-k="${kind}"]`);
   if (btn) { btn.classList.add("on"); btn.innerHTML = ic("i-pause", "ic xs"); }
 
-  await peaksFor("me");
-  if (kind !== "me") {
-    const au = S.cur.audio;
-    if (au && au.url) {
-      const a = new Audio(au.url);
-      try { a.currentTime = Math.max(0, seg.start - Number(au.offset || 0)); } catch {}
-      a.play().catch(() => {});
-      MIX.audios.push(a);
-    } else if (S.player && S.ready) {
-      try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
-    }
+  const au = S.cur.audio;
+  const tasks = [];
+  if (S.takeBlob) tasks.push(peaksFor("me"));
+  if (kind !== "me" && au && au.url && typeof ensureDecoded === "function") {
+    tasks.push(ensureDecoded(au.url).catch(() => null));
   }
-  if (kind !== "ref" && S.takeUrl) {
-    const b = new Audio(S.takeUrl);
-    b.play().catch(() => {});
-    MIX.audios.push(b);
+  await Promise.all(tasks);
+  if (seq !== MIX.seq || MIX.playing !== kind) return;
+
+  const meDur = MIX.meBuf ? Math.max(0.4, MIX.meBuf.duration) : refDur;
+  const dur = kind === "me" ? meDur : (kind === "both" ? Math.max(refDur, meDur) : refDur);
+  MIX.dur = dur;
+
+  const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch {}
+    if (seq !== MIX.seq || MIX.playing !== kind) return;
   }
 
+  const startAt = ctx.currentTime + 0.02;
+  let usedWebAudio = false;
+
+  if (kind !== "me") {
+    if (au && au.url && SH.decoded && SH.audioUrl === au.url) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = SH.decoded;
+        src.connect(ctx.destination);
+        const offSec = Math.max(0, seg.start - Number(au.offset || 0));
+        const avail = Math.max(0.05, SH.decoded.duration - offSec);
+        src.start(startAt, offSec, Math.min(refDur, avail));
+        MIX.sources.push(src);
+        usedWebAudio = true;
+      } catch {}
+    }
+    if (!usedWebAudio) {
+      if (au && au.url) {
+        const a = new Audio(au.url);
+        try { a.currentTime = Math.max(0, seg.start - Number(au.offset || 0)); } catch {}
+        a.play().catch(() => {});
+        MIX.audios.push(a);
+      } else if (S.player && S.ready) {
+        try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+      }
+    }
+  }
+
+  if (kind !== "ref") {
+    if (MIX.meBuf) {
+      try {
+        const srcMe = ctx.createBufferSource();
+        srcMe.buffer = MIX.meBuf;
+        srcMe.connect(ctx.destination);
+        srcMe.start(startAt, 0);
+        MIX.sources.push(srcMe);
+        usedWebAudio = true;
+      } catch {}
+    } else if (S.takeUrl) {
+      const b = new Audio(S.takeUrl);
+      b.play().catch(() => {});
+      MIX.audios.push(b);
+    }
+  }
+
+  MIX.t0 = performance.now();
   cancelAnimationFrame(MIX.raf);
   const loop = () => {
-    if (!MIX.playing) return;
-    const el = (performance.now() - MIX.t0) / 1000;
+    if (seq !== MIX.seq || MIX.playing !== kind) return;
+    let el = 0;
+    if (usedWebAudio) {
+      const lat = Math.min(0.15, Math.max(0, Number(ctx.outputLatency || ctx.baseLatency || 0)));
+      el = Math.max(0, ctx.currentTime - startAt - lat);
+    } else {
+      el = (performance.now() - MIX.t0) / 1000;
+    }
     const p = Math.min(1, el / dur);
     MIX.prog[kind] = p;
     drawMixRow(kind, p);
     const t = $(`.mix-t[data-k="${kind}"]`);
     if (t) t.textContent = `${Math.min(dur, el).toFixed(1)}s`;
-    if (el >= dur + 0.25) { stopMix(); return; }
+    if (usedWebAudio) {
+      if (el >= dur + 0.08 || (ctx.currentTime - startAt) >= dur + 0.25) { stopMix(); return; }
+    } else if (el >= dur + 0.25) {
+      stopMix();
+      return;
+    }
     MIX.raf = requestAnimationFrame(loop);
   };
   loop();
