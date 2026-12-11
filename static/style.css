@@ -2324,3 +2324,26 @@ body.tab-home #head-streak{display:none!important}
 .sd-item{display:flex;align-items:baseline;gap:6px;text-align:left;font-size:11.5px;
   line-height:1.45;color:rgba(255,255,255,.85);padding:2px 0}
 .sd-item b{color:#7BD8FF;font-size:10px;flex:0 0 auto}
+
+/* ================= v8.14.41 · 아이디 로그인 & 계정 카드 ================= */
+.auth-gate{position:fixed;inset:0;z-index:9000;background:#fff;display:grid;place-items:center;
+  padding:24px 24px calc(24px + env(safe-area-inset-bottom,0px))}
+.auth-gate[hidden]{display:none !important}
+.auth-card{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.auth-mark{width:58px;height:58px;margin-bottom:14px}
+.auth-title{margin:0;font-size:26px;font-weight:800;letter-spacing:-.03em;color:#0F172A}
+.auth-sub{margin:6px 0 22px;font-size:13.5px;color:#64748B;letter-spacing:-.01em}
+.auth-form{width:100%;display:flex;flex-direction:column;gap:10px}
+.auth-input{width:100%;height:48px;padding:0 16px;border:1.5px solid #DCE5EE;border-radius:14px;
+  background:#F8FAFC;color:#0F172A;font-family:inherit;font-size:15px;font-weight:600;
+  outline:none;transition:border-color .15s ease,background-color .15s ease}
+.auth-input:focus{border-color:#0095F6;background:#fff}
+.auth-hint{margin:2px 0 6px;font-size:12px;line-height:1.5;color:#94A3B8}
+.auth-err{font-size:12.5px;font-weight:650;color:#E2564F;text-align:left;padding:0 4px}
+.auth-btn{width:100%;height:48px;margin:0;border-radius:14px;font-size:15px;font-weight:750;
+  background:#0095F6;background-image:none;box-shadow:none}
+.auth-cancel{margin-top:2px;color:#64748B;font-size:13.5px}
+.set-acct-pill{font-size:11px;font-weight:750;color:#0095F6;background:#E8F5FE;
+  padding:4px 9px;border-radius:999px}
+.set-row.danger .set-n{color:#E2564F}
+#set-account{margin-bottom:18px}

@@ -1,0 +1,94 @@
+"""아이디 기반 계정 분리 · 북마크/학습기록 격리 검증."""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE))
+os.environ["LANGCLIP_DATA"] = tempfile.mkdtemp(prefix="langclip-auth-test-")
+
+from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
+
+
+def main_test() -> None:
+    db = {
+        "videos": {
+            "v1": {
+                "id": "v1",
+                "yt": "aqz-KE-bpKQ",
+                "title": "Grace Sermon",
+                "lang": "en",
+                "segs": [
+                    {"start": 1.0, "end": 4.0, "en": "Walk by faith, not by sight.", "ko": "믿음으로 걸어요."},
+                    {"start": 5.0, "end": 8.0, "en": "Grace is enough for today.", "ko": "오늘 은혜가 충분합니다."},
+                ],
+            }
+        },
+        "audios": {},
+    }
+    main.save_db(db)
+
+    # 1) PUBLIC_ALLOW 에 인증 라우트가 포함돼야 공개 서버에서도 제거되지 않는다
+    for route in [("GET", "/api/auth/me"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout")]:
+        assert route in main.PUBLIC_ALLOW, f"Missing from PUBLIC_ALLOW: {route}"
+    print("  ✓ PUBLIC_ALLOW 에 /api/auth/* 포함 확인")
+
+    c1 = TestClient(main.app)
+    c2 = TestClient(main.app)
+
+    # 2) 잘못된 아이디 거부 (1글자, 공백/특수문자)
+    assert c1.post("/api/auth/login", json={"id": "a"}).status_code == 422
+    assert c1.post("/api/auth/login", json={"id": "bad user!"}).status_code == 422
+    print("  ✓ 잘못된 아이디 422 검증")
+
+    # 3) 계정 A 로그인 (대소문자 무관 동일 계정 매칭) + 한글 아이디 B 로그인
+    r1 = c1.post("/api/auth/login", json={"id": "Grace"}).json()
+    assert r1["ok"] and r1["is_new"] and r1["account"]["id"] == "Grace", r1
+    uid_grace = r1["account"]["uid"]
+
+    r2 = c2.post("/api/auth/login", json={"id": "민수"}).json()
+    assert r2["ok"] and r2["is_new"] and r2["account"]["id"] == "민수", r2
+    assert r2["account"]["uid"] != uid_grace
+    print(f"  ✓ 계정 로그인 성공 (Grace={uid_grace[:8]}..., 민수={r2['account']['uid'][:8]}...)")
+
+    # 4) 각자 문장/단어 북마크 + 학습 이벤트 저장 -> 서로 완전히 분리
+    c1.post("/api/notes/sentence", json={"vid": "v1", "idx": 0, "note": "Grace note"}).raise_for_status()
+    c1.post("/api/notes/word", json={"word": "faith", "meaning": "믿음", "ctx": "Walk by faith", "vid": "v1", "idx": 0}).raise_for_status()
+    c1.post("/api/progress/event", json={"vid": "v1", "kind": "listen", "idx": 0}).raise_for_status()
+    c1.post("/api/videos/v1/segments/0/score", data={"local_total": "85"}).raise_for_status()
+
+    c2.post("/api/notes/sentence", json={"vid": "v1", "idx": 1, "note": "민수 메모"}).raise_for_status()
+
+    n1 = c1.get("/api/notes").json()
+    n2 = c2.get("/api/notes").json()
+    assert len(n1["sentences"]) == 1 and n1["sentences"][0]["idx"] == 0, n1
+    assert len(n1["words"]) == 1 and n1["words"][0]["word"] == "faith", n1
+    assert len(n2["sentences"]) == 1 and n2["sentences"][0]["idx"] == 1, n2
+    assert len(n2["words"]) == 0, n2
+
+    p1 = c1.get("/api/progress").json()
+    p2 = c2.get("/api/progress").json()
+    assert p1["focus"]["stage"]["listen"] == 1 and p1["total_attempts"] == 1, p1
+    assert p2["focus"]["stage"]["listen"] == 0 and p2["total_attempts"] == 0, p2
+    print("  ✓ 북마크·단어·학습진도 계정별 완전 분리 확인")
+
+    # 5) 로그아웃 후 소문자("grace")로 다시 로그인해도 기존 기록 유지
+    c1.post("/api/auth/logout").raise_for_status()
+    me_out = c1.get("/api/auth/me").json()
+    assert me_out["logged_in"] is False and me_out["account"] is None, me_out
+
+    r_re = c1.post("/api/auth/login", json={"id": "grace"}).json()
+    assert r_re["ok"] and r_re["is_new"] is False and r_re["account"]["uid"] == uid_grace, r_re
+    n_re = c1.get("/api/notes").json()
+    assert len(n_re["sentences"]) == 1 and n_re["sentences"][0]["note"] == "Grace note", n_re
+    print("  ✓ 로그아웃 및 대소문자 무시 재로그인 후 기록 복원 확인")
+
+
+if __name__ == "__main__":
+    print("=== 계정 분리 검증 ===")
+    main_test()
+    print("\n모든 계정 검증 통과")

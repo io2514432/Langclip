@@ -16,6 +16,7 @@ v3.2 핵심
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import secrets
@@ -34,7 +35,7 @@ import numpy as np
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.routing import APIRoute
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import build
@@ -51,6 +52,9 @@ import autosync
 APP_MODE = os.getenv("APP_MODE", "admin").strip().lower()
 PUBLIC = APP_MODE == "public"
 COOKIE = "langclip_uid"
+ACCOUNTS_DB = DATA / "accounts.json"
+_ACCTS_LOCK = threading.Lock()
+_ACCT_RE = re.compile(r"^[0-9A-Za-z가-힣._-]{2,24}$")
 
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -69,13 +73,53 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 def _uid_from(request: Request) -> str:
-    """공개 서버: 쿠키의 방문자 id. 관리자 서버: 빈 값(=내 기록)."""
+    """쿠키의 방문자/계정 id."""
     raw = (request.cookies.get(COOKIE) or "").strip()
     return raw if re.fullmatch(r"[A-Za-z0-9]{6,40}", raw) else ""
 
 
+def _clean_account_id(raw: str) -> str:
+    cid = (raw or "").strip()
+    if not _ACCT_RE.fullmatch(cid):
+        raise HTTPException(422, "아이디는 2~24자의 한글·영문·숫자(._-)만 사용할 수 있어요")
+    return cid
+
+
+def _account_uid(display_id: str) -> str:
+    norm = display_id.strip().lower()
+    return "a" + hashlib.sha256(norm.encode("utf-8")).hexdigest()[:23]
+
+
+def _load_accounts() -> dict:
+    try:
+        raw = json.loads(ACCOUNTS_DB.read_text("utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_accounts(accts: dict) -> None:
+    ACCOUNTS_DB.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ACCOUNTS_DB.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(accts, ensure_ascii=False, indent=1), "utf-8")
+    os.replace(tmp, ACCOUNTS_DB)
+
+
+def _account_for_uid(uid: str) -> dict | None:
+    if not uid or not uid.startswith("a"):
+        return None
+    with _ACCTS_LOCK:
+        rec = _load_accounts().get(uid)
+    if not isinstance(rec, dict) or not rec.get("id"):
+        return None
+    return {"uid": uid, "id": str(rec["id"])}
+
+
+def _auth_required(request: Request) -> bool:
+    return PUBLIC or (bool(ADMIN_TOKEN) and not is_admin(request))
+
+
 if PUBLIC:
-    from fastapi.responses import JSONResponse
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     @app.exception_handler(StarletteHTTPException)
@@ -93,17 +137,23 @@ if PUBLIC:
 
 @app.middleware("http")
 async def user_profile(request: Request, call_next):
-    """요청마다 학습 기록 주인을 정한다. 공개 서버는 방문자별로 분리."""
-    uid = _uid_from(request) if PUBLIC else ""
+    """요청마다 학습 기록 주인을 정한다. 계정 쿠키가 있으면 우선 적용."""
+    raw_uid = _uid_from(request)
     new_uid = ""
-    if PUBLIC and not uid:
-        uid = "u" + secrets.token_hex(9)
-        new_uid = uid
+    if raw_uid.startswith("a") and _account_for_uid(raw_uid):
+        uid = raw_uid
+    elif PUBLIC:
+        uid = raw_uid if (raw_uid and not raw_uid.startswith("a")) else ""
+        if not uid:
+            uid = "u" + secrets.token_hex(9)
+            new_uid = uid
+    else:
+        uid = ""
     prog.set_uid(uid)
     response = await call_next(request)
     if new_uid:
         response.set_cookie(COOKIE, new_uid, max_age=60 * 60 * 24 * 365,
-                            httponly=True, samesite="lax")
+                            httponly=True, samesite="lax", path="/")
     response.headers["X-Langclip-Mode"] = APP_MODE
     return response
 
@@ -1304,9 +1354,58 @@ def reset_verify(vid: str, request: Request):
     return {"ok": True, "complete": False}
 
 
+# ---- 계정 (아이디 기반 사용자 분리) ------------------------------------------
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    uid = _uid_from(request)
+    acct = _account_for_uid(uid)
+    return {
+        "logged_in": bool(acct),
+        "required": _auth_required(request),
+        "account": acct,
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: dict = Body(...)):
+    display_id = _clean_account_id(str(payload.get("id") or ""))
+    uid = _account_uid(display_id)
+    now = prog._now()
+    with _ACCTS_LOCK:
+        accts = _load_accounts()
+        rec = accts.get(uid)
+        is_new = not isinstance(rec, dict)
+        if is_new:
+            rec = {"id": display_id, "norm": display_id.lower(),
+                   "created_at": now, "last_seen": now}
+        else:
+            rec = {**rec, "last_seen": now}
+        accts[uid] = rec
+        _save_accounts(accts)
+    resp = JSONResponse({
+        "ok": True,
+        "logged_in": True,
+        "is_new": is_new,
+        "account": {"id": str(rec["id"]), "uid": uid},
+    })
+    resp.set_cookie(COOKIE, uid, max_age=60 * 60 * 24 * 365,
+                    httponly=True, samesite="lax", path="/")
+    return resp
+
+
+@app.post("/api/auth/logout")
+def auth_logout():
+    resp = JSONResponse({"ok": True, "logged_in": False})
+    resp.delete_cookie(COOKIE, path="/")
+    return resp
+
+
 # ---- 공개 모드: 쓰기 라우트 제거 (등록·삭제·싱크·음원 업로드는 존재하지 않는다)
 PUBLIC_ALLOW = {
     ("GET", "/api/health"),
+    ("GET", "/api/auth/me"),
+    ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/logout"),
     ("GET", "/api/media/{key:path}"),
     ("GET", "/api/videos"),
     ("GET", "/api/videos/{vid}"),

@@ -18,7 +18,9 @@ const S = {
   notes: { sentences: [], words: [] },
   progress: null, word: null, lastResult: null,
   admin: true, lockUntil: 0,
+  account: null, authRequired: false,
 };
+const acctPrefix = () => (S.account && S.account.uid ? S.account.uid + ":" : "");
 
 /* 쉐도잉 상태 */
 const SH = {
@@ -70,6 +72,38 @@ function renderLangChips() {
 }
 
 function renderSettings() {
+  const ab = $("#set-account");
+  if (ab) {
+    if (S.account && S.account.id) {
+      ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
+        <div class="set-group">
+          <div class="set-row">
+            <span class="set-n">${esc(S.account.id)}</span>
+            <span class="set-acct-pill">사용 중</span>
+          </div>
+          <button class="set-row danger" id="btn-logout">
+            <span class="set-n">아이디 변경 / 로그아웃</span>
+            <span class="set-sub">전환</span>
+          </button>
+        </div>`;
+      const lo = $("#btn-logout");
+      if (lo) lo.onclick = logoutAccount;
+    } else {
+      ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
+        <div class="set-group">
+          <div class="set-row">
+            <span class="set-n">${S.admin ? "관리자 (기본)" : "로그인 필요"}</span>
+            <span class="set-sub">${S.admin ? "로컬 기록" : ""}</span>
+          </div>
+          <button class="set-row" id="btn-acct-login">
+            <span class="set-n">아이디로 로그인</span>
+            <span class="set-sub">기록 분리</span>
+          </button>
+        </div>`;
+      const li = $("#btn-acct-login");
+      if (li) li.onclick = () => showAuthGate(true);
+    }
+  }
   const box = $("#set-langs");
   if (!box) return;
   const cur = learnLang();
@@ -263,7 +297,7 @@ function obShow(tour) {
 function obClose() {
   const box = $("#ob");
   if (box) box.hidden = true;
-  try { localStorage.setItem(OB_KEY, "1"); } catch (e) {}
+  try { localStorage.setItem(acctPrefix() + OB_KEY, "1"); } catch (e) {}
   renderLangChips();
   renderSettings();
 }
@@ -291,7 +325,7 @@ function checkCelebrate() {
   const done = !!f.complete;
   if (!st1 && !done) return;
   const lvl = done ? "gold" : "silver";
-  const key = "lc_cele:" + new Date().toISOString().slice(0, 10) + ":" + lvl;
+  const key = acctPrefix() + "lc_cele:" + new Date().toISOString().slice(0, 10) + ":" + lvl;
   try { if (localStorage.getItem(key)) return; } catch {}
   const days = (S.progress.streak && S.progress.streak.days) || 1;
   const box = $("#cele");
@@ -2061,14 +2095,14 @@ function tqShuffle(a) {
   return x;
 }
 function tqRec() {
-  try { return JSON.parse(localStorage.getItem("lc_test_" + ((S.cur && S.cur.id) || "")) || "{}") || {}; }
+  try { return JSON.parse(localStorage.getItem(acctPrefix() + "lc_test_" + ((S.cur && S.cur.id) || "")) || "{}") || {}; }
   catch (e) { return {}; }
 }
 function tqSave(mode, pct) {
   if (!S.cur) return 0;
   const r = tqRec();
   r[mode] = Math.max(r[mode] || 0, pct);
-  try { localStorage.setItem("lc_test_" + S.cur.id, JSON.stringify(r)); } catch (e) {}
+  try { localStorage.setItem(acctPrefix() + "lc_test_" + S.cur.id, JSON.stringify(r)); } catch (e) {}
   return r[mode];
 }
 
@@ -2424,23 +2458,149 @@ document.addEventListener("click", async (e) => {
     toast("설정을 저장하지 못했습니다");
   } finally { b.disabled = false; }
 }, true);
+/* ================= 계정 로그인 · 부트 ================= */
+function showAuthGate(allowCancel) {
+  const gate = $("#auth-gate");
+  if (!gate) return;
+  const err = $("#auth-err");
+  if (err) { err.hidden = true; err.textContent = ""; }
+  const cancel = $("#auth-cancel");
+  if (cancel) cancel.hidden = !allowCancel;
+  gate.hidden = false;
+  const inp = $("#auth-id");
+  if (inp) {
+    inp.value = "";
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+  }
+}
+
+function hideAuthGate() {
+  const gate = $("#auth-gate");
+  if (gate) gate.hidden = true;
+}
+
+function waitFocusImage(timeoutMs = 500) {
+  return new Promise((resolve) => {
+    const img = $("#focus-img");
+    const src = img ? img.getAttribute("src") : "";
+    if (!img || !src || img.complete) return resolve();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    img.addEventListener("load", finish, { once: true });
+    img.addEventListener("error", finish, { once: true });
+    setTimeout(finish, timeoutMs);
+  });
+}
+
+function maybeShowOnboarding() {
+  const gate = $("#auth-gate");
+  if (gate && !gate.hidden) return;
+  try {
+    if (localStorage.getItem(acctPrefix() + OB_KEY) !== "1") {
+      const wait = document.getElementById("splash") ? 650 : 120;
+      setTimeout(obShow, wait);
+    }
+  } catch (e) {}
+}
+
+async function enterAppAfterAuth() {
+  await loadVideos();
+  await loadHome();
+  await waitFocusImage(500);
+  refreshReview();
+  renderSettings();
+  window.__lcReady = true;
+  maybeShowOnboarding();
+}
+
+async function submitAuthLogin(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const inp = $("#auth-id");
+  const btn = $("#auth-submit");
+  const err = $("#auth-err");
+  const id = (inp ? inp.value : "").trim();
+  if (!id) {
+    if (err) { err.textContent = "아이디를 입력해 주세요"; err.hidden = false; }
+    if (inp) inp.focus();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (err) err.hidden = true;
+  try {
+    const r = await jsonPost("/api/auth/login", { id });
+    S.account = r.account || null;
+    S.progress = null;
+    S.notes = { sentences: [], words: [] };
+    if (typeof HEARD !== "undefined") HEARD.clear();
+    hideAuthGate();
+    show("s-home");
+    await enterAppAfterAuth();
+    toast((S.account ? S.account.id : id) + "님으로 시작합니다");
+  } catch (ex) {
+    if (err) { err.textContent = ex.message || "로그인에 실패했습니다"; err.hidden = false; }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function logoutAccount() {
+  try { await jsonPost("/api/auth/logout", {}); } catch (e) {}
+  S.account = null;
+  S.progress = null;
+  S.notes = { sentences: [], words: [] };
+  if (typeof HEARD !== "undefined") HEARD.clear();
+  show("s-home");
+  renderSettings();
+  if (S.authRequired) {
+    showAuthGate(false);
+  } else {
+    await enterAppAfterAuth();
+    showAuthGate(true);
+  }
+}
+
 /* ================= 시작 ================= */
 (async function boot() {
   try {
-    const h = await api("/api/health");
-    S.admin = h.admin === true || (!h.locked && h.mode !== "public");
-  } catch { S.admin = true; }
-  const railNudge = $("#btn-nudge");
-  if (railNudge) railNudge.hidden = !S.admin;
-  const railPh = $("#btn-phrase");
-  if (railPh) railPh.hidden = !S.admin;
-  if (!S.admin) {
-    $("#tab-add").hidden = true;
+    try {
+      const h = await api("/api/health");
+      S.admin = h.admin === true || (!h.locked && h.mode !== "public");
+    } catch { S.admin = true; }
+    const railNudge = $("#btn-nudge");
+    if (railNudge) railNudge.hidden = !S.admin;
+    const railPh = $("#btn-phrase");
+    if (railPh) railPh.hidden = !S.admin;
+    if (!S.admin) {
+      $("#tab-add").hidden = true;
+    }
+    bind();
+    const authForm = $("#auth-form");
+    if (authForm) authForm.onsubmit = submitAuthLogin;
+    const authCancel = $("#auth-cancel");
+    if (authCancel) authCancel.onclick = hideAuthGate;
+
+    try {
+      const me = await api("/api/auth/me");
+      S.account = me.account || null;
+      S.authRequired = !!me.required;
+    } catch {
+      S.account = null;
+      S.authRequired = false;
+    }
+
+    if (S.authRequired && !S.account) {
+      renderSettings();
+      showAuthGate(false);
+    } else {
+      await enterAppAfterAuth();
+    }
+  } finally {
+    window.__lcReady = true;
   }
-  bind();
-  await loadVideos();
-  await loadHome();
-  refreshReview();
 })();
 
 window.loadYT = loadYT;
@@ -2696,14 +2856,13 @@ stopAudioBar = function () {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else setTimeout(wire, 40);
 
-  try {
-    if (localStorage.getItem(OB_KEY) !== "1") {
-      const wait = document.getElementById("splash") ? 1700 : 500;
-      setTimeout(obShow, wait);
-    }
-  } catch (e) {}
-
   window.__langclipBack = function () {
+    const gate = $("#auth-gate");
+    if (gate && !gate.hidden) {
+      const cancel = $("#auth-cancel");
+      if (cancel && !cancel.hidden) { hideAuthGate(); return true; }
+      return false;
+    }
     const ob = $("#ob");
     if (ob && !ob.hidden) { obClose(); return true; }
     const cele = $("#cele");
