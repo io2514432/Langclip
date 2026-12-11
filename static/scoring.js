@@ -528,7 +528,8 @@ function onTakeStop() {
 /* RMS + 92퍼센타일 정규화 + 좁은 폭 DTW 로 리듬·강약 차이를 자연스럽게 채점한다. */
 
 const ENV_N = 64;          // 포락선 샘플 수
-const ENV_D0 = 0.36;       // 점수 곡선: 100 * exp(-(d / ENV_D0)^1.35)
+const ENV_FLOOR = 0.06;    // 기기·마이크 특성 기본 오차 바닥값
+const ENV_D0 = 0.34;       // 점수 곡선: 100 * exp(-(max(0, d - ENV_FLOOR) / ENV_D0)^1.35)
 
 function envNormalizeP92(arr) {
   const n = arr.length;
@@ -665,7 +666,8 @@ async function envScore(seg) {
   let score = 10;
   if (takeInfo.rawPeak >= 0.008 && takeActiveDur >= 0.18) {
     d = envDtwDistance(refTrim.env, takeTrim.env);
-    score = 100 * Math.exp(-Math.pow(d / ENV_D0, 1.35));
+    const adj = Math.max(0, d - ENV_FLOOR);
+    score = 100 * Math.exp(-Math.pow(adj / ENV_D0, 1.35));
     const ratio = takeActiveDur / Math.max(0.25, refActiveDur);
     if (ratio < 0.45) score *= Math.max(0.35, ratio / 0.45);
     else if (ratio > 2.3) score *= Math.max(0.5, 2.3 / ratio);
