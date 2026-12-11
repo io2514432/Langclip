@@ -25,12 +25,14 @@ D_EXTRA_WORD = 5       # 원문에 없는 단어를 덧붙임 (빠뜨린 단어�
 D_PUNCT = 2            # 문장부호·대소문자 부정확 (쉼표 하나 빠지면 -2)
 MAX_SENT_LOSS = 20     # 한 문장에서 깎이는 최대치 (= 문장 하나 빠뜨린 것과 동일)
 
-CHUNK_RE = re.compile(r"([A-Za-z0-9']+)([.,!?;:]*)")
+CHUNK_RE = re.compile(r"([A-Za-z0-9'\u00C0-\u024F]+)([.,!?;:]*)")
 SPACE_RE = re.compile(r"\s+")
 
 
 def _depunct(s: str) -> str:
-    return (s or "").replace("\u2019", "'").replace("\u2018", "'")
+    return ((s or "")
+            .replace("\u2019", "'").replace("\u2018", "'")
+            .replace("\u00bf", "").replace("\u00a1", ""))
 
 
 def chunks_of(s: str) -> list:
@@ -111,7 +113,7 @@ def _pair_substitutions(runs):
     return out
 
 
-def word_diff(answer: str, said: str) -> dict:
+def word_diff(answer: str, said: str, ignore_accents: bool = False) -> dict:
     """Word-by-word comparison with exact LCS alignment.
 
     A word inserted in the middle only counts once: the tokens after it line up
@@ -120,8 +122,9 @@ def word_diff(answer: str, said: str) -> dict:
     costs one 'mark'.
     """
     a, b = chunks_of(answer), chunks_of(said)
-    aw = [w.lower() for w, _ in a]
-    bw = [w.lower() for w, _ in b]
+    norm_w = (lambda w: strip_accents(w).lower()) if ignore_accents else (lambda w: w.lower())
+    aw = [norm_w(w) for w, _ in a]
+    bw = [norm_w(w) for w, _ in b]
     mine, ans = [], []
     miss = wrong = extra = mark = 0
 
@@ -139,7 +142,8 @@ def word_diff(answer: str, said: str) -> dict:
             for i, j in items:
                 wa, pa = a[i]
                 wb, pb = b[j]
-                if wa == wb and pa == pb:
+                same_word = (strip_accents(wa) == strip_accents(wb)) if ignore_accents else (wa == wb)
+                if same_word and pa == pb:
                     mine.append(["ok", wb + pb])
                     ans.append(["ok", wa + pa])
                 else:
@@ -166,8 +170,9 @@ def word_diff(answer: str, said: str) -> dict:
 
 
 _ACC = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "ñ": "n",
-        "Á": "a", "É": "e", "Í": "i", "Ó": "o", "Ú": "u", "Ü": "u", "Ñ": "n",
-        "¿": "", "¡": "", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
+        "Á": "A", "É": "E", "Í": "I", "Ó": "O", "Ú": "U", "Ü": "U", "Ñ": "N",
+        "¿": "", "¡": "", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u",
+        "À": "A", "È": "E", "Ì": "I", "Ò": "O", "Ù": "U"}
 
 
 def strip_accents(text: str) -> str:
@@ -189,13 +194,7 @@ def check_recall(segs: list[dict], typed: dict, lang: str = "en") -> dict:
             rows.append({"i": i, "lost": 0, "answer": "", "said": said.strip()[:300],
                          "mine": [], "ans": [], "punct": 0})
             continue
-        d = word_diff(en, said)
-        if lang != "en" and (d["miss"] or d["wrong"] or d["extra"]):
-            d2 = word_diff(strip_accents(en), strip_accents(said))
-            if not (d2["miss"] or d2["wrong"] or d2["extra"]):
-                keep = d["mine"]
-                d = d2
-                d["mine"] = keep
+        d = word_diff(en, said, ignore_accents=(lang != "en"))
         if d["blank"]:
             lost = D_MISS_SENT
             totals["blank"] += 1
