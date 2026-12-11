@@ -145,6 +145,9 @@ function closeWave(silent) {
   SH.playT = 0;
   try { if (SH.rec && SH.rec.state === "recording") SH.rec.stop(); } catch {}
   SH.rec = null;
+  SH.micPromise = null;
+  try { if (SH.micSrc) SH.micSrc.disconnect(); } catch {}
+  SH.micSrc = null;
   try { if (SH.stream) SH.stream.getTracks().forEach((t) => t.stop()); } catch {}
   SH.stream = null;
   stopOriginal();
@@ -275,6 +278,7 @@ async function startShadow() {
     SH.phase = "count";
     waveState("준비", "count");
     drawWave();
+    SH.micPromise = prewarmMic().catch((e) => ({ _err: e }));
     countdown(2, beginTake);
     return;
   }
@@ -327,18 +331,50 @@ function endListen() {
   SH.playT = 0;
   waveState("준비", "count");
   drawWave();
+  SH.micPromise = prewarmMic().catch((e) => ({ _err: e }));
   countdown(2, beginTake);
+}
+
+async function prewarmMic() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (e) {
+    if (e && (e.name === "OverconstrainedError" || e.name === "ConstraintNotSatisfiedError")) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } else {
+      throw e;
+    }
+  }
+  const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
+  if (ctx.state === "suspended") await ctx.resume();
+  if (SH.phase !== "count" && SH.phase !== "take") {
+    try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+    return null;
+  }
+  try { if (SH.micSrc) SH.micSrc.disconnect(); } catch {}
+  try { if (SH.stream && SH.stream !== stream) SH.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  SH.stream = stream;
+  SH.an = ctx.createAnalyser();
+  SH.an.fftSize = 256;
+  SH.an.smoothingTimeConstant = 0;
+  SH.micSrc = ctx.createMediaStreamSource(stream);
+  SH.micSrc.connect(SH.an);
+  SH.buf = new Float32Array(SH.an.fftSize);
+  return stream;
 }
 
 async function beginTake() {
   if (SH.phase !== "count" || !S.seg || !S.cur) return;
-  const seg = S.seg;
 
-  try {
-    SH.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch (e) {
+  const res = SH.micPromise
+    ? await SH.micPromise
+    : await prewarmMic().catch((e) => ({ _err: e }));
+  SH.micPromise = null;
+  if (res && res._err) {
+    const e = res._err;
     showScoring(false);
     SH.phase = "done";
     closeWave();
@@ -346,7 +382,11 @@ async function beginTake() {
     return toast("마이크를 사용할 수 없습니다 (" + (e && e.name ? e.name : "권한 필요") + ")", 4600);
   }
   showScoring(false);
-  if (SH.phase !== "count") { try { SH.stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
+  if (SH.phase !== "count" || !SH.stream) {
+    try { if (SH.stream) SH.stream.getTracks().forEach((t) => t.stop()); } catch {}
+    SH.stream = null;
+    return;
+  }
 
   const mimes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
   const mime = mimes.find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || "";
@@ -361,11 +401,8 @@ async function beginTake() {
   SH.rec.onstop = onTakeStop;
 
   const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
-  if (ctx.state === "suspended") ctx.resume();
-  SH.an = ctx.createAnalyser();
-  SH.an.fftSize = 1024;
-  ctx.createMediaStreamSource(SH.stream).connect(SH.an);
-  SH.buf = new Float32Array(SH.an.fftSize);
+  if (ctx.state === "suspended") await ctx.resume();
+  const inLat = Math.min(0.10, Math.max(0.035, Number((ctx.baseLatency || 0.04) + 0.015)));
 
   SH.phase = "take";
   SH.startAt = performance.now();
@@ -381,23 +418,21 @@ async function beginTake() {
   const loop = () => {
     if (SH.phase !== "take") return;
     const el = (performance.now() - SH.startAt) / 1000;
-    const target = Math.min(SH.dur, el);
-    SH.playT = SH.playT + (target - SH.playT) * 0.55;   // 지수 보간으로 떨림 제거
+    SH.playT = Math.min(SH.dur, el);
 
     if (SH.an && SH.buf) {
       SH.an.getFloatTimeDomainData(SH.buf);
       let sum = 0;
       for (let i = 0; i < SH.buf.length; i++) sum += SH.buf[i] * SH.buf[i];
       const rms = Math.sqrt(sum / SH.buf.length);
-      // 고정 시간 버킷: 화면 주사율(60/120/144Hz)과 무관하게 폭 전체가 유지된다.
-      // 예전엔 900개를 넘으면 앞을 shift 해서 파형 앞부분이 사라졌다.
-      const amp = Math.min(1, rms * 7.5);
+      const amp = Math.min(1, rms * 8.5);
+      const drawT = Math.max(0, Math.min(SH.dur, el - inLat));
       const bw = SH.dur / 320;
       const last = SH.user[SH.user.length - 1];
-      if (last && Math.floor(last.t / bw) === Math.floor(Math.min(SH.dur, el) / bw)) {
+      if (last && Math.floor(last.t / bw) === Math.floor(drawT / bw)) {
         if (amp > last.a) last.a = amp;
       } else {
-        SH.user.push({ t: Math.min(SH.dur, el), a: amp });
+        SH.user.push({ t: drawT, a: amp });
       }
     }
 
@@ -426,6 +461,8 @@ function onTakeStop() {
   S.takeBlob = new Blob(SH.chunks, { type: mime });
   if (S.takeUrl) URL.revokeObjectURL(S.takeUrl);
   S.takeUrl = S.takeBlob.size ? URL.createObjectURL(S.takeBlob) : null;
+  try { if (SH.micSrc) SH.micSrc.disconnect(); } catch {}
+  SH.micSrc = null;
   try { if (SH.stream) SH.stream.getTracks().forEach((t) => t.stop()); } catch {}
   SH.stream = null;
   if (!S.takeBlob || S.takeBlob.size < 1000) {
