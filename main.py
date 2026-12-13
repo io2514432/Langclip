@@ -26,6 +26,7 @@ import re
 import subprocess
 import tempfile
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -462,7 +463,8 @@ def video_public(v: dict, d: dict) -> dict:
             "langs": v.get("langs") or [v.get("lang") or "en"],
             "stage": st, "stage1": st["stage1"],
             "medals": prog.medals(v["id"]),
-            "verify": prog.verify_of(v["id"]), "pick": bool(v.get("pick"))}
+            "verify": prog.verify_of(v["id"]), "pick": bool(v.get("pick")),
+            "phrases_text": phrases_text_of(v)}
 
 
 
@@ -608,20 +610,27 @@ def add_video(payload: dict, request: Request):
     vid_yt = yt_id(url)
 
     vid = "v" + os.urandom(4).hex()
+    lang_code = langs.ok(str(payload.get("lang") or "en")) if not blocks else lang_code
     if not blocks:
-        lang_code = langs.ok(str(payload.get("lang") or "en"))
         codes = sorted({lang_code} | {k for s in segs for k in (s.get("more") or {})})
+    phrases_raw = str(payload.get("phrases_text") or "")
+    pstats = apply_phrases_to_segs(segs, phrases_raw, lang_code) if phrases_raw.strip() else {
+        "phrases_text": "", "matched_entries": 0, "matched_total": 0, "unmatched": [],
+    }
     rec = {"id": vid, "yt": vid_yt,
            "title": title[:80] or f"YouTube {vid_yt}",
            "thumb": f"https://i.ytimg.com/vi/{vid_yt}/mqdefault.jpg",
            "lang": lang_code, "langs": codes,
            "segs": segs, "audio_id": payload.get("audio_id"),
-           "duration": round(float(duration or 0), 2)}
+           "duration": round(float(duration or 0), 2),
+           "phrases_text": pstats["phrases_text"]}
     d = db()
     d["videos"][vid] = rec
     save_db(d)
     _prefetch_async(segs, rec.get("lang") or "en")
     return {"ok": True, "video": rec, "segs": segs, "warnings": warnings,
+            "phrases_matched": pstats["matched_total"],
+            "phrases_unmatched": pstats["unmatched"],
             "markdown": script_md.serialize(rec["title"], vid_yt, segs, rec["duration"])}
 
 
@@ -773,6 +782,8 @@ def patch_segs(vid: str, payload: dict, request: Request):
     for idx, seg in enumerate(out):
         seg["i"] = idx
     v["segs"] = out
+    if v.get("phrases_text"):
+        apply_phrases_to_segs(out, v["phrases_text"], v.get("lang") or "en")
     v["duration"] = round(max(float(v.get("duration") or 0), out[-1]["end"]), 2)
     if "n" in v:
         v["n"] = len(out)
@@ -929,15 +940,208 @@ def link_audio(vid: str, payload: dict, request: Request):
 
 
 
-# ---- 숙어(연속 단어 묶음) ---------------------------------------------------
+# ---- 숙어/구문(연속·불연속 단어 묶음) ----------------------------------------
+def _strip_tok_punct(tok: str) -> str:
+    s = str(tok or "").replace("\u2019", "'")
+    return re.sub(r"^[^\w']+|[^\w']+$", "", s)
+
+
+def _norm_tok(tok: str, fold_accents: bool = False) -> str:
+    s = _strip_tok_punct(tok).lower()
+    if fold_accents and s:
+        s = "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+    return s
+
+
+def parse_phrases_text(raw: str) -> list[dict]:
+    """'구문 | 뜻' 줄 목록을 파싱한다. ... 으로 불연속 구문도 표현 가능."""
+    by_key: dict[tuple, dict] = {}
+    order: list[tuple] = []
+    for line in str(raw or "").replace("\r\n", "\n").split("\n"):
+        s = line.strip()
+        if not s or s.startswith("```"):
+            continue
+        s = re.sub(r"^\s*(?:[-*•]+|\d+[.)])\s+", "", s).strip()
+        if "|" not in s:
+            continue
+        expr, meaning = s.split("|", 1)
+        expr = re.sub(r"\s+", " ", expr).strip()[:80]
+        meaning = meaning.strip()[:120]
+        if not expr:
+            continue
+        raw_parts = [p.strip() for p in re.split(r"\s*(?:\.\.\.|…)\s*", expr) if p.strip()]
+        if not raw_parts:
+            continue
+        parts_exact: list[list[str]] = []
+        parts_fold: list[list[str]] = []
+        valid = True
+        for p in raw_parts:
+            toks = [t for t in p.split() if t]
+            ex = [_norm_tok(t, False) for t in toks]
+            fd = [_norm_tok(t, True) for t in toks]
+            ex = [x for x in ex if x]
+            fd = [x for x in fd if x]
+            if not ex:
+                valid = False
+                break
+            parts_exact.append(ex)
+            parts_fold.append(fd)
+        if not valid or not parts_exact:
+            continue
+        key = tuple(tuple(p) for p in parts_exact)
+        item = {
+            "key": key,
+            "expr": expr,
+            "meaning": meaning,
+            "parts": parts_exact,
+            "parts_fold": parts_fold,
+            "word_count": sum(len(p) for p in parts_exact),
+        }
+        if key not in by_key:
+            order.append(key)
+        by_key[key] = item
+    return [by_key[k] for k in order]
+
+
+def phrases_text_of(v: dict) -> str:
+    if not isinstance(v, dict):
+        return ""
+    if "phrases_text" in v:
+        return str(v.get("phrases_text") or "")
+    seen: dict[str, str] = {}
+    for seg in (v.get("segs") or []):
+        for p in (seg.get("phr") or []):
+            t = str(p.get("text") or "").strip()
+            m = str(p.get("meaning") or "").strip()
+            if t and t not in seen:
+                seen[t] = m
+    return "\n".join(f"{t} | {m}" if m else t for t, m in seen.items())
+
+
+def _match_part_at(toks_norm: list[str], pat: list[str], start: int, used: set[int]) -> bool:
+    if start < 0 or start + len(pat) > len(toks_norm):
+        return False
+    for k, w in enumerate(pat):
+        idx = start + k
+        if idx in used or toks_norm[idx] != w:
+            return False
+    return True
+
+
+def _find_entry_match(toks_norm: list[str], parts: list[list[str]], pos: int, used: set[int]) -> list[int] | None:
+    p0 = parts[0]
+    if not _match_part_at(toks_norm, p0, pos, used):
+        return None
+    idxs = list(range(pos, pos + len(p0)))
+    cur_end = idxs[-1]
+    for part in parts[1:]:
+        hit = None
+        for gap in range(1, 6):
+            st = cur_end + 1 + gap
+            if _match_part_at(toks_norm, part, st, used):
+                hit = list(range(st, st + len(part)))
+                break
+        if hit is None:
+            return None
+        idxs.extend(hit)
+        cur_end = hit[-1]
+    return idxs
+
+
+def apply_phrases_to_segs(segs: list[dict], raw_text: str, lang: str = "en") -> dict:
+    """파싱된 구문 목록을 영상의 모든 문장에 자동 매칭한다."""
+    entries = parse_phrases_text(raw_text)
+    cleaned = "\n".join(f"{e['expr']} | {e['meaning']}" if e["meaning"] else e["expr"] for e in entries)
+    if not entries:
+        for seg in segs:
+            seg.pop("phr", None)
+        return {"phrases_text": "", "matched_entries": 0, "matched_total": 0, "unmatched": []}
+
+    fold = str(lang or "en").strip().lower() != "en"
+    ordered = sorted(entries, key=lambda e: (-e["word_count"], entries.index(e)))
+    matched_keys: set[tuple] = set()
+    matched_total = 0
+
+    for seg in segs:
+        text = seg.get("en") or seg.get("text") or ""
+        toks = [t for t in re.split(r"\s+", text) if t]
+        if not toks:
+            seg.pop("phr", None)
+            continue
+        exact_norm = [_norm_tok(t, False) for t in toks]
+        fold_norm = [_norm_tok(t, True) for t in toks] if fold else exact_norm
+        used: set[int] = set()
+        found: list[dict] = []
+
+        for entry in ordered:
+            # 1차: 정확 일치 (악센트 포함), 2차(비영어): 악센트 허용 일치
+            modes = [(exact_norm, entry["parts"])]
+            if fold:
+                modes.append((fold_norm, entry["parts_fold"]))
+            for t_norm, parts in modes:
+                i = 0
+                while i < len(toks):
+                    idxs = _find_entry_match(t_norm, parts, i, used)
+                    if idxs:
+                        used.update(idxs)
+                        disp = (
+                            entry["expr"]
+                            if len(parts) > 1
+                            else " ".join(_strip_tok_punct(toks[k]) for k in idxs).strip()
+                        )
+                        if disp:
+                            found.append({
+                                "toks": idxs,
+                                "from": idxs[0],
+                                "to": idxs[-1],
+                                "text": disp[:80],
+                                "meaning": entry["meaning"][:120],
+                            })
+                            matched_keys.add(entry["key"])
+                            matched_total += 1
+                        i = idxs[-1] + 1
+                    else:
+                        i += 1
+
+        if found:
+            found.sort(key=lambda x: x["from"])
+            seg["phr"] = found
+        else:
+            seg.pop("phr", None)
+
+    unmatched = [e["expr"] for e in entries if e["key"] not in matched_keys]
+    return {
+        "phrases_text": cleaned,
+        "matched_entries": len(matched_keys),
+        "matched_total": matched_total,
+        "unmatched": unmatched,
+    }
+
+
 @app.put("/api/videos/{vid}/phrases")
 def put_phrases(vid: str, payload: dict, request: Request):
-    """한 문장 안의 연속 단어를 숙어로 묶고 뜻을 지정한다. list=[] 이면 해제."""
+    """영상 전체 구문 일괄 지정(text) 또는 한 문장 구문 지정(list)."""
     require_admin(request)
-    seg_i = int(payload.get("seg", -1))
     d = db()
     v = d["videos"].get(vid) or get_video(vid)
     segs = v.get("segs") or []
+
+    if "text" in payload:
+        stats = apply_phrases_to_segs(segs, str(payload.get("text") or ""), v.get("lang") or "en")
+        v["segs"] = segs
+        v["phrases_text"] = stats["phrases_text"]
+        d["videos"][vid] = v
+        save_db(d)
+        return {
+            "ok": True,
+            "segs": segs,
+            "phrases_text": stats["phrases_text"],
+            "matched": stats["matched_total"],
+            "matched_entries": stats["matched_entries"],
+            "unmatched": stats["unmatched"],
+        }
+
+    seg_i = int(payload.get("seg", -1))
     if not (0 <= seg_i < len(segs)):
         raise HTTPException(404, "문장을 찾을 수 없습니다")
     text = segs[seg_i].get("en") or segs[seg_i].get("text") or ""
@@ -1241,6 +1445,10 @@ def sync_apply(payload: dict, request: Request):
         raise HTTPException(422, "문장을 해석하지 못했습니다")
 
     lang_code = langs.ok(str(payload.get("lang") or "en"))
+    phrases_raw = str(payload.get("phrases_text") or "")
+    pstats = apply_phrases_to_segs(segs, phrases_raw, lang_code) if phrases_raw.strip() else {
+        "phrases_text": "", "matched_entries": 0, "matched_total": 0, "unmatched": [],
+    }
 
     if vid and vid in d["videos"]:
         v = d["videos"][vid]
@@ -1256,15 +1464,22 @@ def sync_apply(payload: dict, request: Request):
                             "thumb": f"https://i.ytimg.com/vi/{yt}/mqdefault.jpg",
                             "lang": lang_code, "langs": [lang_code],
                             "segs": segs, "audio_id": payload.get("audio_id"),
-                            "duration": round(duration, 2)}
+                            "duration": round(duration, 2),
+                            "phrases_text": pstats["phrases_text"]}
         save_db(d)
         rec = d["videos"][vid]
         return {"ok": True, "video": rec, "segs": segs, "warnings": warnings,
                 "created": True,
+                "phrases_matched": pstats["matched_total"],
+                "phrases_unmatched": pstats["unmatched"],
                 "markdown": script_md.serialize(rec["title"], rec["yt"], segs,
                                                 float(rec.get("duration") or 0))}
 
     v["segs"] = segs
+    if phrases_raw.strip():
+        v["phrases_text"] = pstats["phrases_text"]
+    elif v.get("phrases_text"):
+        apply_phrases_to_segs(segs, v["phrases_text"], v.get("lang") or lang_code)
     if title:
         v["title"] = title[:80]
     if duration:
@@ -1272,6 +1487,8 @@ def sync_apply(payload: dict, request: Request):
     d["videos"][vid] = v
     save_db(d)
     return {"ok": True, "video": v, "segs": segs, "warnings": warnings, "created": False,
+            "phrases_matched": pstats["matched_total"],
+            "phrases_unmatched": pstats["unmatched"],
             "markdown": script_md.serialize(v.get("title", ""), v.get("yt", ""), segs,
                                             float(v.get("duration") or 0))}
 

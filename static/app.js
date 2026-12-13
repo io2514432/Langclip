@@ -846,103 +846,70 @@ function openScriptSheet() {
 }
 
 
-/* ================= 숙어 설정 (관리자) ================= */
-const PHS = { pick: new Set(), list: [], tok: [] };
-
-function phraseTokens(seg) {
-  const text = (seg && (seg.en || seg.text)) || "";
-  return text.split(/\s+/).filter(Boolean);
+/* ================= 구문 설정 (관리자 · 일괄 입력) ================= */
+function phraseFallbackText(video) {
+  if (!video || !Array.isArray(video.segs)) return "";
+  const seen = new Map();
+  video.segs.forEach((seg) => {
+    (seg.phr || []).forEach((p) => {
+      const t = String(p.text || "").trim();
+      const m = String(p.meaning || "").trim();
+      if (t && !seen.has(t)) seen.set(t, m);
+    });
+  });
+  return [...seen.entries()].map(([t, m]) => (m ? `${t} | ${m}` : t)).join("\n");
 }
 
 function openPhraseSheet() {
-  if (!S.admin || !S.cur || !S.seg) return toast("재생 중인 문장에서만 설정할 수 있습니다");
-  const seg = S.cur.segs[S.idx];
-  PHS.tok = phraseTokens(seg);
-  PHS.list = (seg.phr || []).map((p) => {
-    const toks = Array.isArray(p.toks) && p.toks.length
-      ? p.toks.slice()
-      : rangeOf(p.from || 0, p.to || 0);
-    return { toks, text: p.text, meaning: p.meaning || "" };
-  });
-  PHS.pick = new Set();
-  $("#ph-sent").textContent = seg.en || seg.text || "";
-  $("#ph-meaning").value = "";
-  renderPhraseSheet();
-  $("#sheet-phrase").hidden = false;
+  if (!S.admin || !S.cur) return toast("영상 안에서만 구문을 설정할 수 있습니다");
+  const ta = document.getElementById("ph-bulk");
+  if (!ta) return;
+  ta.value = typeof S.cur.phrases_text === "string"
+    ? S.cur.phrases_text
+    : phraseFallbackText(S.cur);
+  const sh = $("#sheet-phrase");
+  if (sh) sh.hidden = false;
+  setTimeout(() => { try { ta.focus(); } catch (e) {} }, 60);
 }
 
-function renderPhraseSheet() {
-  const box = $("#ph-toks");
-  box.innerHTML = PHS.tok.map((t, i) => {
-    const core = t.replace(/^[^\w']+|[^\w']+$/g, "") || t;
-    const on = PHS.pick.has(i);
-    const used = PHS.list.some((p) => p.toks.indexOf(i) >= 0);
-    return `<button class="ph-t${on ? " on" : ""}${used && !on ? " used" : ""}" data-i="${i}">${esc(core)}</button>`;
-  }).join("");
-  $$("#ph-toks .ph-t").forEach((b) => {
-    b.onclick = () => {
-      const i = +b.dataset.i;
-      if (PHS.pick.has(i)) PHS.pick.delete(i);
-      else PHS.pick.add(i);
-      renderPhraseSheet();
-    };
-  });
-  const idxs = [...PHS.pick].sort((x, y) => x - y);
-  $("#ph-pick").textContent = idxs.length
-    ? "선택: " + idxs.map((i) => PHS.tok[i].replace(/^[^\w']+|[^\w']+$/g, "")).join(" ")
-    : "선택 없음 (띄어쓰기 없이 떨어진 단어도 함께 고를 수 있습니다)";
-
-  const list = $("#ph-list");
-  list.innerHTML = PHS.list.length
-    ? PHS.list.map((p, k) => `<div class="ph-item">
-        <span class="ph-t2">${esc(p.text)}</span>
-        <span class="ph-m2">${esc(p.meaning || "뜻 없음")}</span>
-        <button class="ph-del" data-k="${k}">삭제</button>
-      </div>`).join("")
-    : `<div class="ph-none">저장된 숙어가 없습니다</div>`;
-  $$("#ph-list .ph-del").forEach((b) => {
-    b.onclick = async () => {
-      PHS.list.splice(+b.dataset.k, 1);
-      await savePhrases(true);
-    };
-  });
-}
-
-async function savePhrases(keepOpen) {
-  if (!S.cur) return;
+async function savePhraseNow() {
+  if (!S.admin || !S.cur) return;
+  const ta = document.getElementById("ph-bulk");
+  const text = ta ? ta.value : "";
+  const btn = document.getElementById("ph-save");
+  if (btn) btn.disabled = true;
   try {
     const r = await api(`/api/videos/${S.cur.id}/phrases`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seg: S.idx, list: PHS.list.map((p) => ({ toks: p.toks, meaning: p.meaning })) }),
+      body: JSON.stringify({ text }),
     });
-    S.cur.segs[S.idx].phr = r.phrases || [];
+    if (Array.isArray(r.segs)) S.cur.segs = r.segs;
+    S.cur.phrases_text = typeof r.phrases_text === "string" ? r.phrases_text : text;
+    S.seg = S.cur.segs[S.idx];
     const k = S.videos.findIndex((x) => x.id === S.cur.id);
-    if (k >= 0) S.videos[k].segs = S.cur.segs;
+    if (k >= 0) {
+      S.videos[k].segs = S.cur.segs;
+      S.videos[k].phrases_text = S.cur.phrases_text;
+    }
     delete SCRC[S.cur.id];
     renderSeg();
-    if (keepOpen) {
-      PHS.list = (r.phrases || []).map((p) => ({
-        toks: (p.toks || rangeOf(p.from || 0, p.to || 0)).slice(),
-        text: p.text, meaning: p.meaning || "",
-      }));
-      renderPhraseSheet();
-    } else $("#sheet-phrase").hidden = true;
-    toast("숙어를 저장했습니다", 2400);
-  } catch (e) { toast("저장 실패: " + e.message, 4000); }
-}
-
-function savePhraseNow() {
-  if (!PHS.pick.size) return toast("묶을 단어를 선택해주세요");
-  const meaning = $("#ph-meaning").value.trim();
-  if (!meaning) return toast("숙어의 뜻을 입력해주세요");
-  const toks = [...PHS.pick].sort((x, y) => x - y);
-  const text = toks.map((i) => PHS.tok[i].replace(/^[^\w']+|[^\w']+$/g, "")).join(" ");
-  PHS.list = PHS.list.filter((p) => !p.toks.some((i) => toks.indexOf(i) >= 0));
-  PHS.list.push({ toks, text, meaning });
-  PHS.list.sort((x, y) => x.toks[0] - y.toks[0]);
-  PHS.pick = new Set();
-  savePhrases(true);
+    const sh = $("#sheet-phrase");
+    if (sh) sh.hidden = true;
+    const unmatched = Array.isArray(r.unmatched) ? r.unmatched : [];
+    if (!String(text || "").trim()) {
+      toast("구문을 삭제했습니다", 2200);
+    } else if (unmatched.length) {
+      const head = unmatched.slice(0, 2).join(", ");
+      toast(`구문 ${r.matched || 0}곳 적용 · 미일치 ${unmatched.length}개 (${head})`, 3600);
+    } else {
+      toast(`구문 ${r.matched || 0}곳 적용`, 2400);
+    }
+  } catch (e) {
+    toast("저장 실패: " + e.message, 4000);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ================= 오늘 학습 목표 ================= */
@@ -2078,12 +2045,13 @@ async function saveTsVideo() {
   const title = ($("#ts-title") && $("#ts-title").value.trim()) || "";
   const lang = ($("#ts-lang") && $("#ts-lang").value) || learnLang();
   const script = ($("#ts-body") && $("#ts-body").value) || "";
+  const phrases_text = (document.getElementById("ts-phrases") && document.getElementById("ts-phrases").value) || "";
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!script.trim()) return toast("자막과 타임스탬프를 입력해주세요");
   const btn = $("#btn-save-ts");
   if (btn) btn.disabled = true;
   try {
-    const r = await jsonPost("/api/videos", { url, title, lang, script });
+    const r = await jsonPost("/api/videos", { url, title, lang, script, phrases_text });
     (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
     const tf = $("#ts-file");
     if (tf && tf.files && tf.files[0]) {
@@ -2092,12 +2060,16 @@ async function saveTsVideo() {
     }
     $("#sheet-add-ts").hidden = true;
     if ($("#ts-body")) $("#ts-body").value = "";
+    const tpEl = document.getElementById("ts-phrases"); if (tpEl) tpEl.value = "";
     if ($("#ts-url")) $("#ts-url").value = "";
     if ($("#ts-title")) $("#ts-title").value = "";
     if ($("#ts-title-state")) $("#ts-title-state").textContent = "";
     await loadVideos();
     await loadHome();
-    toast("영상을 추가했습니다", 1800);
+    const msg = phrases_text.trim()
+      ? `영상을 추가했습니다 · 구문 ${r.phrases_matched || 0}곳 적용`
+      : "영상을 추가했습니다";
+    toast(msg, 2400);
   } catch (e) {
     toast("추가하지 못했습니다: " + e.message, 4000);
   } finally {
@@ -2112,6 +2084,7 @@ async function saveBlocks() {
   const sel = $("#sy-lang");
   const lang = (sel && sel.value) || learnLang();
   const text = ($("#sy-text") && $("#sy-text").value) || "";
+  const phrases_text = (document.getElementById("sy-phrases") && document.getElementById("sy-phrases").value) || "";
   const blocks = text.trim() ? [{ lang, text: text.trim() }] : [];
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!native.trim()) return toast("한국어 스크립트를 입력해주세요");
@@ -2121,17 +2094,21 @@ async function saveBlocks() {
   const btn = $("#btn-save-blocks");
   if (btn) btn.disabled = true;
   try {
-    const r = await jsonPost("/api/videos", { url, title, native, blocks, lang });
+    const r = await jsonPost("/api/videos", { url, title, native, blocks, lang, phrases_text });
     (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
     try { await attachAddAudio(r.video.id); }
     catch (e2) { toast("원본 음성 연결 실패: " + e2.message, 5200); }
     $("#sheet-add").hidden = true;
     $("#sy-ko").value = "";
     if ($("#sy-text")) $("#sy-text").value = "";
+    const spEl = document.getElementById("sy-phrases"); if (spEl) spEl.value = "";
     if ($("#sy-url")) $("#sy-url").value = "";
     if ($("#sy-title")) $("#sy-title").value = "";
     await loadVideos();
-    toast("영상을 추가했습니다", 1800);
+    const msg = phrases_text.trim()
+      ? `영상을 추가했습니다 · 구문 ${r.phrases_matched || 0}곳 적용`
+      : "영상을 추가했습니다";
+    toast(msg, 2400);
   } catch (e) {
     toast("추가하지 못했습니다: " + e.message, 4000);
   } finally {
@@ -2176,13 +2153,14 @@ async function startSyncFromAdd() {
   const first = $("#sy-text");
   const text = first ? first.value : "";
   const lang = ($("#sy-lang") && $("#sy-lang").value) || learnLang();
+  const phrasesText = (document.getElementById("sy-phrases") && document.getElementById("sy-phrases").value) || "";
   if (!url) return toast("쇼츠 주소를 입력해주세요");
   if (!text.trim()) return toast("학습 언어 스크립트를 입력해주세요");
   const af = $("#ad-file");
   if (!(af && af.files && af.files[0])) return toast("원본 음성 파일을 선택해주세요");
   $("#sheet-add").hidden = true;
   if (!window.LangclipSync) return toast("싱크 모듈을 불러오지 못했습니다");
-  await window.LangclipSync.start({ url, title, text, lang });
+  await window.LangclipSync.start({ url, title, text, lang, phrasesText });
 }
 
 /* ================= 이벤트 ================= */

@@ -2644,3 +2644,7 @@ body{
 .goals .goal,.goals .goal:first-child{flex:0 0 36px;width:36px;height:36px;margin:0;padding:0;display:grid;place-items:center}
 .goals .goal .gi,.goals .goal:first-child .gi{width:26px;height:26px;display:flex;align-items:center;justify-content:center}
 .goals .goal .gi .ic{display:block;width:14px;height:14px}
+
+/* ================= v8.14.58 · 구문 일괄 입력 ================= */
+#ph-bulk,#sy-phrases,#ts-phrases{min-height:112px;line-height:1.55}
+#sheet-phrase .btn.primary{margin-top:4px}

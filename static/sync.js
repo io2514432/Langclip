@@ -12,7 +12,7 @@
     sentences: [], player: null, ready: false, speed: 1,
     clock: 0, finished: false, need: 0, pending: null,
     uploadedAid: "", durFixed: 0,
-    mode: "new", vid: "",
+    mode: "new", vid: "", phrasesText: "",
   };
 
   const fmtT = (t) => {
@@ -57,6 +57,7 @@
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
       ST.url = url; ST.title = title; ST.items = r.items;
       ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
+      ST.phrasesText = opts.phrasesText || "";
       ST.mode = "new"; ST.vid = "";
       ST.marks = []; ST.finished = false; ST.pending = null;
       ST.need = r.items.length * 2;
@@ -282,7 +283,10 @@
         url: ST.url, title: ST.title, vid: null, lang: ST.lang || "en",
         sentences: ST.sentences,
         duration: duration(),
+        phrases_text: ST.phrasesText || "",
       });
+      const spEl = document.getElementById("sy-phrases"); if (spEl) spEl.value = "";
+      ST.phrasesText = "";
       try {
         if (ST.uploadedAid) {
           await App().jsonPost(`/api/videos/${r.video.id}/link-audio`, {
@@ -352,6 +356,7 @@
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
       ST.url = url; ST.title = title; ST.items = r.items;
       ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
+      ST.phrasesText = opts.phrasesText || "";
       ST.mode = "new"; ST.vid = "";
       ST.marks = []; ST.finished = false; ST.pending = null;
       ST.need = r.items.length * 2;

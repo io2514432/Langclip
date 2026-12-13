@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.57" />
+<link rel="stylesheet" href="/style.css?v=8.14.58" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -184,8 +184,8 @@
             <button class="rail" id="btn-repeat" title="현재 문장 반복">
               <svg class="ic"><use href="#i-loop"/></svg><span class="rail-lab" id="loop-lab">반복</span>
             </button>
-            <button class="rail" id="btn-phrase" title="숙어 설정" hidden>
-              <svg class="ic"><use href="#i-quote"/></svg><span class="rail-lab">숙어</span>
+            <button class="rail" id="btn-phrase" title="구문 설정" hidden>
+              <svg class="ic"><use href="#i-quote"/></svg><span class="rail-lab">구문</span>
             </button>
             <button class="rail" id="btn-nudge" title="싱크 다시 맞추기" hidden>
               <svg class="ic"><use href="#i-list"/></svg><span class="rail-lab">싱크</span>
@@ -586,6 +586,9 @@
         <label class="field"><span>학습 언어 스크립트</span>
           <textarea id="sy-text" spellcheck="false"></textarea></label>
 
+        <label class="field"><span>구문 (선택)</span>
+          <textarea id="sy-phrases" spellcheck="false" placeholder="walk by faith | 믿음으로 행하다"></textarea></label>
+
         <div class="ad-box" id="ad-audio-box" hidden>
           <label class="field"><span>음성 파일</span>
             <input type="file" id="ad-file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.opus,.flac,.aac" /></label>
@@ -615,6 +618,9 @@
           <select id="ts-lang"></select></label>
         <label class="field"><span>자막 + 타임스탬프</span>
           <textarea id="ts-body" spellcheck="false" placeholder="0:01.2-0:04.5 | 외국어 | 한국어"></textarea></label>
+
+        <label class="field"><span>구문 (선택)</span>
+          <textarea id="ts-phrases" spellcheck="false" placeholder="walk by faith | 믿음으로 행하다"></textarea></label>
 
         <div class="ad-box" id="ts-audio-box">
           <label class="field"><span>음성 파일</span>
@@ -757,21 +763,16 @@
         <button class="cele-close" id="cele-close">나중에 할게요</button>
       </div>
     </div>
-    <!-- ===== 숙어 설정 (관리자) ===== -->
+    <!-- ===== 구문 설정 (관리자) ===== -->
     <div class="sheet-wrap" id="sheet-phrase" hidden>
       <div class="sheet-bg" data-close></div>
       <div class="sheet">
         <div class="sheet-grip"></div>
-        <h3>숙어 설정</h3>
-        <p class="sheet-desc">묶을 단어를 순서대로 누르면 구간이 선택됩니다. 확인을 누르면 하나의 숙어로 저장됩니다.</p>
-        <div class="ph-sent" id="ph-sent"></div>
-        <div class="ph-toks" id="ph-toks"></div>
-        <div class="ph-pick" id="ph-pick">선택 없음</div>
-        <label class="field"><span>뜻</span>
-          <input id="ph-meaning" placeholder="예: 믿음으로 걷다" maxlength="120" /></label>
-        <button class="btn primary" id="ph-save">숙어로 저장</button>
-        <div class="ph-list" id="ph-list"></div>
-        <button class="btn text" data-close>닫기</button>
+        <h3>구문</h3>
+        <label class="field"><span>구문 목록</span>
+          <textarea id="ph-bulk" spellcheck="false" placeholder="walk by faith | 믿음으로 행하다"></textarea></label>
+        <button class="btn primary" id="ph-save" type="button">저장</button>
+        <button class="btn text" data-close type="button">닫기</button>
       </div>
     </div>
 
@@ -854,12 +855,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.57"></script>
-<script src="/player.js?v=8.14.57"></script>
-<script src="/light.js?v=8.14.57"></script>
-<script src="/copycat.js?v=8.14.57"></script>
-<script src="/scoring.js?v=8.14.57"></script>
-<script src="/app.js?v=8.14.57"></script>
-<script src="/sync.js?v=8.14.57"></script>
+<script src="/util.js?v=8.14.58"></script>
+<script src="/player.js?v=8.14.58"></script>
+<script src="/light.js?v=8.14.58"></script>
+<script src="/copycat.js?v=8.14.58"></script>
+<script src="/scoring.js?v=8.14.58"></script>
+<script src="/app.js?v=8.14.58"></script>
+<script src="/sync.js?v=8.14.58"></script>
 </body>
 </html>
