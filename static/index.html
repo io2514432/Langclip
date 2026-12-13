@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.63" />
+<link rel="stylesheet" href="/style.css?v=8.14.65" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -484,92 +484,193 @@
     <!-- ===== 추가(+) ===== -->
 
   <div class="ob" id="ob" hidden>
-    <div class="ob-in">
+    <div class="ob-in" id="ob-in">
       <div class="ob-top">
-        <span class="ob-brand">Langclip</span>
+        <span class="ob-brand"><svg class="ob-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-mark"/></svg>Langclip</span>
+        <button class="ob-skip" id="ob-skip" type="button">건너뛰기</button>
       </div>
       <div class="ob-body" id="ob-body">
         <section class="ob-step is-on" data-step="0">
-          <div class="ob-art art-play">
-            <div class="ap-card">
-              <div class="ap-vid">
-                <span class="ap-line w1"></span>
-                <span class="ap-line w2"></span>
-                <span class="ap-line w3"></span>
+          <div class="ob-art">
+            <div class="om-player">
+              <div class="om-p-top">
+                <span class="om-p-back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></span>
+                <span class="om-p-title">Mother, you are love</span>
+                <span class="om-p-count">2 / 7</span>
               </div>
-              <div class="ap-ko">그는 오리들 사이에서 자랐어요</div>
+              <div class="om-p-mid">
+                <div class="om-canvas">
+                  <div class="om-axis">
+                    <svg class="om-ax-ic" viewBox="0 0 64 44" aria-hidden="true">
+                      <path d="M10 22h44M18 14l-8 8 8 8M46 14l8 8-8 8"/>
+                    </svg>
+                    <b>문장 이동</b>
+                    <em>좌우 스와이프</em>
+                  </div>
+                  <div class="om-axis">
+                    <svg class="om-ax-ic" viewBox="0 0 64 44" aria-hidden="true">
+                      <path d="M32 5v34M25 12l7-7 7 7M25 32l7 7 7-7"/>
+                    </svg>
+                    <b>쇼츠 전환</b>
+                    <em>상하 스와이프</em>
+                  </div>
+                </div>
+                <div class="om-rail">
+                  <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><em>테스트</em></span>
+                  <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cc"/></svg><em>자막</em></span>
+                  <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-loop"/></svg><em>반복</em></span>
+                  <span class="on"><b class="om-spd">0.75x</b><em>배속</em></span>
+                  <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg><em>쉐도잉</em></span>
+                </div>
+              </div>
+              <div class="om-p-bot">
+                <div class="om-p-en">God always leads us to love.</div>
+                <div class="om-p-ko">하나님은 언제나 우리를 사랑으로 인도하십니다.</div>
+                <div class="om-p-bar"><i style="width:42%"></i></div>
+              </div>
             </div>
           </div>
-          <h2 class="ob-t">외국어 쇼츠로,<br />문장 하나씩</h2>
-          <p class="ob-d">짧은 쇼츠 한 편을 문장 단위로 끊어<br />듣고, 따라 말하고, 확인해요</p>
+          <h2 class="ob-t">쇼츠처럼 넘기며<br />학습해요</h2>
+          <p class="ob-d">좌우로 문장을, 상하로 영상을 넘기고<br />원하는 배속으로 반복해 들어요</p>
         </section>
 
         <section class="ob-step" data-step="1">
-          <div class="ob-art art-shadow">
-            <div class="as-phone">
-              <div class="as-fr">
-                <div class="as-top"><span>Mother, you are love</span><b>1/7</b></div>
-                <div class="as-sub">
-                  <span>The first word that a baby learns is mother.</span>
-                  <em>아기가 가장 먼저 배우는 단어는 엄마입니다.</em>
+          <div class="ob-art">
+            <div class="om-stage">
+              <div class="om-sub-card">
+                <div class="om-tokens">
+                  <span class="om-w">He</span>
+                  <span class="om-w">stood</span>
+                  <span class="om-w phr">in the midst of</span>
+                  <span class="om-w">the</span>
+                  <span class="om-w">crowd.</span>
                 </div>
-                <div class="as-rail">
-                  <span><i class="icw"><svg class="ic"><use href="#i-note"/></svg></i><em>대본</em></span>
-                  <span><i class="icw"><svg class="ic"><use href="#i-check"/></svg></i><em>테스트</em></span>
-                  <span><i class="icw"><b class="as-cc">CC</b></i><em>한/영 자막</em></span>
-                  <span><i class="icw"><svg class="ic"><use href="#i-repeat"/></svg></i><em>반복</em></span>
-                  <span class="on"><i class="icw"><svg class="ic"><use href="#i-mic"/></svg></i><em>쉐도잉</em></span>
-                </div>
+                <div class="om-sub-ko">그는 무리 한가운데에 서 있었습니다.</div>
               </div>
-              <div class="as-shot">
-                <div class="as-sh-h"><span class="as-tag">듣기</span><em>1. The first word that a baby learns is mother.</em><b>5.1s / 6.0s</b></div>
-                <svg class="as-wave-svg" viewBox="0 0 220 46" preserveAspectRatio="none"><defs><linearGradient id="asw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8B7CF6"/><stop offset="0.55" stop-color="#7C6CF6"/><stop offset="1" stop-color="#B388FF"/></linearGradient></defs><path d="M0.0,20.0 L4.4,17.0 L8.8,11.0 L13.2,15.0 L17.6,7.0 L22.0,1.0 L26.4,8.0 L30.8,14.0 L35.2,4.0 L39.6,-3.0 L44.0,9.0 L48.4,16.0 L52.8,12.0 L57.2,5.0 L61.6,-1.0 L66.0,10.0 L70.4,17.0 L74.8,13.0 L79.2,2.0 L83.6,-5.0 L88.0,6.0 L92.4,15.0 L96.8,10.0 L101.2,3.0 L105.6,11.0 L110.0,18.0 L114.4,14.0 L118.8,7.0 L123.2,0.0 L127.6,8.0 L132.0,16.0 L136.4,12.0 L140.8,4.0 L145.2,-2.0 L149.6,9.0 L154.0,17.0 L158.4,13.0 L162.8,6.0 L167.2,1.0 L171.6,11.0 L176.0,18.0 L180.4,15.0 L184.8,9.0 L189.2,3.0 L193.6,12.0 L198.0,19.0 L202.4,16.0 L206.8,11.0 L211.2,14.0 L215.6,18.0 L215.6,27.1 L211.2,30.4 L206.8,32.8 L202.4,28.7 L198.0,26.3 L193.6,32.0 L189.2,39.4 L184.8,34.5 L180.4,29.6 L176.0,27.1 L171.6,32.8 L167.2,41.0 L162.8,36.9 L158.4,31.2 L154.0,27.9 L149.6,34.5 L145.2,43.5 L140.8,38.6 L136.4,32.0 L132.0,28.7 L127.6,35.3 L123.2,41.9 L118.8,36.1 L114.4,30.4 L110.0,27.1 L105.6,32.8 L101.2,39.4 L96.8,33.7 L92.4,29.6 L88.0,36.9 L83.6,46.0 L79.2,40.2 L74.8,31.2 L70.4,27.9 L66.0,33.7 L61.6,42.7 L57.2,37.8 L52.8,32.0 L48.4,28.7 L44.0,34.5 L39.6,44.3 L35.2,38.6 L30.8,30.4 L26.4,35.3 L22.0,41.0 L17.6,36.1 L13.2,29.6 L8.8,32.8 L4.4,27.9 L0.0,25.5 Z" fill="url(#asw)" opacity=".92"/><line x1="171.6" y1="2" x2="171.6" y2="44" stroke="#FF5A6E" stroke-width="1.6"/></svg>
-                <div class="as-sh-l"><span class="k1">원본</span><span class="k2">내 목소리</span></div>
+              <div class="om-pop-card">
+                <div class="om-pop-top">
+                  <b>in the midst of</b>
+                  <span class="om-star"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star-fill"/></svg></span>
+                </div>
+                <div class="om-pop-ko">~의 한가운데에</div>
               </div>
             </div>
           </div>
-          <h2 class="ob-t">따라 말하면<br />네 가지로 알려드려요</h2>
-          <p class="ob-d">영상 오른쪽 <b>쉐도잉</b> 버튼을 누르고 따라 말해보세요<br />억양·속도·발음·첫소리 강세를 견줘 채점해요</p>
+          <h2 class="ob-t">모르는 표현은<br />바로 눌러 확인해요</h2>
+          <p class="ob-d">단어나 구문을 눌러 뜻을 확인하고 북마크하면<br />망각 곡선 알고리즘 기반으로 반복 학습을 도와줘요</p>
         </section>
 
         <section class="ob-step" data-step="2">
-          <div class="ob-art art-test">
-            <div class="at-rows">
-              <div class="at-row"><b>초급</b><em>어절 블록</em><svg class="at-med b"><use href="#i-medal"/></svg></div>
-              <div class="at-row"><b>중급</b><em>빈칸 채우기</em><svg class="at-med s"><use href="#i-medal"/></svg></div>
-              <div class="at-row"><b>고급</b><em>백지 테스트</em><svg class="at-med g"><use href="#i-medal"/></svg></div>
+          <div class="ob-art">
+            <div class="om-an-card">
+              <div class="om-an-head">
+                <span class="om-an-score"><b>88</b><small>점</small></span>
+                <span class="om-an-title">분석 그래프</span>
+                <span class="om-an-lg"><i class="ref"></i>원본<i class="me"></i>내 목소리</span>
+              </div>
+              <div class="om-an-plot">
+                <svg class="om-an-svg" viewBox="0 0 260 74" aria-hidden="true">
+                  <line x1="8" y1="38" x2="252" y2="38" stroke="#E2E8F0" stroke-width="1"/>
+                  <path d="M10 50 C 30 50, 42 22, 62 24 C 82 26, 94 46, 114 44 C 134 42, 146 16, 168 18 C 188 20, 204 52, 224 48 C 236 46, 244 36, 250 32" fill="none" stroke="#94A3B8" stroke-width="2.4" stroke-linecap="round"/>
+                  <path d="M10 53 C 28 52, 44 26, 64 27 C 84 28, 96 49, 116 47 C 136 45, 148 20, 170 22 C 190 24, 206 50, 226 46 C 238 44, 244 37, 250 34" fill="none" stroke="#0095F6" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="om-axes">
+                <div class="om-ax"><span>억양</span><i><b style="width:91%"></b></i><em>91</em></div>
+                <div class="om-ax"><span>리듬</span><i><b style="width:86%"></b></i><em>86</em></div>
+                <div class="om-ax"><span>강약</span><i><b style="width:84%"></b></i><em>84</em></div>
+              </div>
             </div>
           </div>
-          <h2 class="ob-t">세 단계 테스트로<br />완성도를 확인해요</h2>
-          <p class="ob-d">80점을 넘기면 그 난이도의<br />메달을 받아요</p>
+          <h2 class="ob-t">내 발음을<br />그래프로 확인해요</h2>
+          <p class="ob-d">원어민 억양과 비교해<br />억양, 리듬, 강약 세 가지로 채점해요</p>
         </section>
 
         <section class="ob-step" data-step="3">
-          <div class="ob-art art-note">
-            <div class="an-card">
-              <span class="an-tag">문장</span>
-              <b>He always felt downcast</b>
-              <em>그는 늘 기가 죽어 있었어요</em>
-            </div>
-            <div class="an-card back">
-              <span class="an-tag">단어</span>
-              <b>downcast</b>
-              <em>기가 죽은</em>
+          <div class="ob-art">
+            <div class="om-stage">
+              <div class="om-t-top">
+                <span class="om-t-cut">통과 기준 80점</span>
+                <span class="om-t-meta"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timer"/></svg>제한시간 적용</span>
+              </div>
+              <div class="om-t-list">
+                <div class="om-t-row">
+                  <svg class="om-med bronze" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <div class="om-t-tx"><b>초급 테스트</b><em>단어 블록 배열</em></div>
+                  <span class="om-t-time">5분</span>
+                </div>
+                <div class="om-t-row">
+                  <svg class="om-med silver" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <div class="om-t-tx"><b>중급 테스트</b><em>핵심 단어 빈칸 입력</em></div>
+                  <span class="om-t-time">10분</span>
+                </div>
+                <div class="om-t-row">
+                  <svg class="om-med gold" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <div class="om-t-tx"><b>고급 테스트</b><em>문장 전체 백지 작문</em></div>
+                  <span class="om-t-time">15분</span>
+                </div>
+              </div>
             </div>
           </div>
-          <h2 class="ob-t">어려운 문장은<br />모아서 복습해요</h2>
-          <p class="ob-d">북마크한 문장과 단어를<br />잊을 때쯤 다시 꺼내드려요</p>
+          <h2 class="ob-t">세 단계 테스트로<br />메달을 모아요</h2>
+          <p class="ob-d">제한시간 안에 80점을 넘기면<br />난이도에 맞는 메달을 받아요</p>
         </section>
 
-        <section class="ob-step is-pick" data-step="4">
+        <section class="ob-step" data-step="4">
+          <div class="ob-art">
+            <div class="om-stage">
+              <div class="om-g-box">
+                <div class="om-g-item">
+                  <span class="om-g-ring">
+                    <svg class="om-gk" viewBox="0 0 44 44" aria-hidden="true"><circle class="om-gk-bg" cx="22" cy="22" r="19"/><circle class="om-gk-fg" cx="22" cy="22" r="19"/></svg>
+                    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timer"/></svg>
+                  </span>
+                  <em>3분 학습</em>
+                </div>
+                <div class="om-g-item">
+                  <span class="om-g-ring">
+                    <svg class="om-gk" viewBox="0 0 44 44" aria-hidden="true"><circle class="om-gk-bg" cx="22" cy="22" r="19"/><circle class="om-gk-fg" cx="22" cy="22" r="19"/></svg>
+                    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>
+                  </span>
+                  <em>전체 듣기</em>
+                </div>
+                <div class="om-g-item">
+                  <span class="om-g-ring">
+                    <svg class="om-gk" viewBox="0 0 44 44" aria-hidden="true"><circle class="om-gk-bg" cx="22" cy="22" r="19"/><circle class="om-gk-fg" cx="22" cy="22" r="19"/></svg>
+                    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg>
+                  </span>
+                  <em>쉐도잉 3문장</em>
+                </div>
+              </div>
+              <div class="om-rk-box">
+                <div class="om-rk-head"><b>실시간 랭킹</b><span>메달 / 연속 학습</span></div>
+                <div class="om-rk-row">
+                  <span class="om-rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M3.5 19.5L2 6.5l6.8 5.2L14 4l5.2 7.7L26 6.5l-1.5 13z" fill="#F5B301" stroke="#F5B301" stroke-width="1.5" stroke-linejoin="round"/><text x="14" y="16.8" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">1</text></svg></span>
+                  <span class="om-rk-id">grace_kim</span>
+                  <span class="om-rk-val">14개</span>
+                </div>
+                <div class="om-rk-row me">
+                  <span class="om-rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M3.5 19.5L2 6.5l6.8 5.2L14 4l5.2 7.7L26 6.5l-1.5 13z" fill="#94A3B8" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round"/><text x="14" y="16.8" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">2</text></svg></span>
+                  <span class="om-rk-id">나의 순위</span>
+                  <span class="om-rk-val">12개</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <h2 class="ob-t">일일 학습 목표를<br />달성해요</h2>
+          <p class="ob-d">연속 학습 기록과 메달로<br />랭킹에 도전해 보세요</p>
+        </section>
+
+        <section class="ob-step is-pick" data-step="5">
+          <svg class="ob-pick-ic" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-mark"/></svg>
           <h2 class="ob-t">어떤 언어를<br />배울까요?</h2>
-          <p class="ob-d">고른 언어의 영상만 학습 탭에 모아 보여드려요<br />설정에서 언제든 바꿀 수 있어요</p>
+          <p class="ob-d">선택한 언어의 영상만 모여 보이고<br />설정에서 언제든 바꿀 수 있어요</p>
           <div class="ob-langs" id="ob-langs"></div>
         </section>
       </div>
       <div class="ob-foot">
         <div class="ob-dots" id="ob-dots"></div>
-        <button class="ob-cta" id="ob-cta">다음</button>
+        <button class="ob-cta" id="ob-cta" type="button">다음</button>
       </div>
     </div>
   </div>
@@ -868,12 +969,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.63"></script>
-<script src="/player.js?v=8.14.63"></script>
-<script src="/light.js?v=8.14.63"></script>
-<script src="/copycat.js?v=8.14.63"></script>
-<script src="/scoring.js?v=8.14.63"></script>
-<script src="/app.js?v=8.14.63"></script>
-<script src="/sync.js?v=8.14.63"></script>
+<script src="/util.js?v=8.14.65"></script>
+<script src="/player.js?v=8.14.65"></script>
+<script src="/light.js?v=8.14.65"></script>
+<script src="/copycat.js?v=8.14.65"></script>
+<script src="/scoring.js?v=8.14.65"></script>
+<script src="/app.js?v=8.14.65"></script>
+<script src="/sync.js?v=8.14.65"></script>
 </body>
 </html>

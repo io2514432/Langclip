@@ -2044,130 +2044,184 @@ body.tab-home #head-streak{display:none!important}
 .focus-meta{margin:6px 0 0;font-size:12px;font-weight:650;color:#94A3B8;letter-spacing:-.01em}
 .focus .cta{width:calc(100% - 30px);margin:13px 15px 15px}
 
-/* ================= v8.12.0 · 온보딩 ================= */
+/* ================= v8.14.65 · 온보딩 개편 ================= */
 .ob{position:fixed;inset:0;z-index:9000;background:#fff;display:grid;place-items:center}
 .ob[hidden]{display:none}
 .ob-in{position:relative;width:100%;max-width:430px;height:100%;max-height:932px;
   display:flex;flex-direction:column;background:#fff}
 .ob-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
-  padding:18px 20px 4px}
-.ob-brand{font-size:13px;font-weight:850;color:#0085FF;letter-spacing:-.02em}
-.ob-skip{border:0;background:none;font-family:inherit;font-size:11.5px;font-weight:700;
-  color:#B6C2CE;cursor:pointer;padding:4px 0}
+  padding:18px 22px 6px}
+.ob-brand{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:850;
+  color:var(--brand,#0095F6);letter-spacing:-.02em}
+.ob-mark{width:22px;height:22px;flex:0 0 auto;display:block}
+.ob-skip{border:0;background:none;font-family:inherit;font-size:13px;font-weight:700;
+  color:#94A3B8;cursor:pointer;padding:6px 2px}
+.ob-skip:active{color:#64748B}
 .ob-skip[hidden]{display:none}
-.ob-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 22px 10px}
-.ob-step{display:none;animation:obIn .32s cubic-bezier(.22,.8,.28,1) both}
+.ob-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 22px 12px;
+  display:flex;flex-direction:column;touch-action:pan-y;scrollbar-width:none}
+.ob-body::-webkit-scrollbar{display:none}
+.ob-step{display:none;width:100%;margin:auto 0;animation:obSlideNext .24s cubic-bezier(.22,.8,.28,1) both}
 .ob-step.is-on{display:block}
-@keyframes obIn{from{opacity:0;transform:translateY(10px)}}
-.ob-art{display:flex;align-items:center;justify-content:center;min-height:236px;margin:6px 0 26px}
-.ob-t{margin:0 0 9px;font-size:25px;line-height:1.34;font-weight:850;letter-spacing:-.045em;
+.ob-step.is-on.from-prev{animation-name:obSlidePrev}
+@keyframes obSlideNext{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes obSlidePrev{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+.ob-art{display:flex;align-items:center;justify-content:center;margin:0 0 22px}
+.ob-t{margin:0 0 9px;font-size:24px;line-height:1.34;font-weight:850;letter-spacing:-.04em;
   color:#0F172A;word-break:keep-all}
-.ob-d{margin:0;font-size:13px;line-height:1.62;font-weight:500;color:#8A96A4;letter-spacing:-.01em;
+.ob-d{margin:0;font-size:13.5px;line-height:1.6;font-weight:500;color:#64748B;letter-spacing:-.01em;
   word-break:keep-all}
+.ob-d b{color:var(--brand,#0095F6);font-weight:800}
 .ob-foot{flex:0 0 auto;padding:6px 22px calc(20px + env(safe-area-inset-bottom,0px))}
-.ob-dots{display:flex;justify-content:center;gap:6px;margin-bottom:16px}
-.ob-dots i{width:6px;height:6px;border-radius:99px;background:#E2E8F0;transition:width .24s}
-.ob-dots i.on{width:18px;background:#0085FF}
-.ob-cta{width:100%;height:54px;border:0;border-radius:14px;background:#0085FF;color:#fff;
-  font-family:inherit;font-size:15px;font-weight:850;letter-spacing:-.02em;cursor:pointer}
-.ob-cta:active{opacity:.88}
-
-.art-play .ap-card{width:100%;max-width:300px;border:1px solid #EDF1F6;border-radius:16px;
-  background:#fff;padding:12px}
-.art-play .ap-vid{position:relative;aspect-ratio:16/9;border-radius:11px;background:#F1F5F9;
-  display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:12px}
-.art-play .ap-line{display:block;height:7px;border-radius:4px;background:#DDE5EE}
-.art-play .ap-line.w1{width:52%}
-.art-play .ap-line.w2{width:74%;background:#0085FF}
-.art-play .ap-line.w3{width:38%}
-.art-play .ap-ko{margin-top:11px;font-size:12px;font-weight:700;color:#5A6B7C;text-align:center;
-  letter-spacing:-.01em}
-
-.art-lang{display:block}
-.ob-langs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ob-lang{height:50px;border:0;border-radius:12px;background:#F6F9FC;font-family:inherit;
-  font-size:13px;font-weight:750;color:#5A6B7C;letter-spacing:-.01em;cursor:pointer}
-.ob-lang.on{background:#0085FF;color:#fff}
-
-.art-shadow{flex-direction:column;gap:16px}
-.as-wave{display:flex;align-items:center;gap:5px;height:40px}
-.as-wave i{display:block;width:5px;border-radius:3px;background:#BEDCFA}
-.as-wave i:nth-child(5){background:#0085FF}
-.as-mic{width:56px;height:56px;border-radius:50%;background:#0085FF;color:#fff;
-  display:grid;place-items:center}
-.as-mic .ic{width:24px;height:24px;stroke-width:1.9;fill:none;stroke:#fff}
-.as-row{display:flex;gap:6px}
-.as-row span{font-size:10.5px;font-weight:750;color:#8A96A4;background:#F6F9FC;
-  border-radius:7px;padding:4px 9px}
-
-.art-test{display:block;width:100%;max-width:300px}
-.at-rows{display:flex;flex-direction:column;gap:8px}
-.at-row{display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:13px;
-  background:#F6F9FC}
-.at-row b{font-size:12.5px;font-weight:850;color:#0F172A;width:34px}
-.at-row em{flex:1 1 auto;font-style:normal;font-size:11.5px;font-weight:600;color:#8A96A4}
-
-
-
-.art-note{position:relative;height:236px;display:block}
-.an-card{position:absolute;left:0;right:0;top:14px;padding:15px 16px;border-radius:14px;
-  background:#fff;border:1px solid #EDF1F6}
-.an-card.back{top:118px;left:22px;right:-2px}
-.an-tag{display:inline-block;font-size:9.5px;font-weight:800;color:#0085FF;background:#EDF6FF;
-  border-radius:5px;padding:2px 6px}
-.an-card b{display:block;margin-top:8px;font-size:14.5px;font-weight:800;letter-spacing:-.02em;
-  color:#0F172A}
-.an-card em{display:block;margin-top:4px;font-style:normal;font-size:11.5px;font-weight:600;
-  color:#8A96A4}
-
-@media (max-height:700px){
-  .ob-art{min-height:190px;margin:2px 0 18px}
-  .ob-t{font-size:22px}
-  .art-note{height:196px}
-  .an-card.back{top:96px}
-}
-
-/* ================= v8.13.0 · 온보딩 다듬기 + 자막 겹침 ================= */
+.ob-dots{display:flex;justify-content:center;gap:6px;margin-bottom:14px}
+.ob-dot{width:7px;height:7px;padding:0;border:0;border-radius:99px;background:#E2E8F0;cursor:pointer;
+  transition:width .22s ease,background-color .22s ease}
+.ob-dot.on{width:20px;background:var(--brand,#0095F6)}
+.ob-cta{width:100%;height:52px;border:0;border-radius:14px;background:var(--brand,#0095F6);color:#fff;
+  font-family:inherit;font-size:15px;font-weight:800;letter-spacing:-.02em;cursor:pointer;
+  background-image:none;box-shadow:none}
+.ob-cta:active{background:#0082D9}
 .ob-cta:disabled{background:#E2E8F0;color:#94A3B8;cursor:default}
-.ob-cta:disabled:active{opacity:1}
+.ob-cta:disabled:active{background:#E2E8F0}
 
-/* 언어 선택 : 질문이 맨 위, 선택지가 아래 */
-.ob-step.is-pick{padding-top:6px}
+/* --- 온보딩 Step 1 : 쇼츠 플레이어 미니 목업 --- */
+.om-player{width:100%;border-radius:18px;background:#131C26;border:1px solid #1E293B;
+  padding:14px 14px 13px;color:#fff;overflow:hidden}
+.om-p-top{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.om-p-back{width:16px;height:16px;background:none;border-radius:0;color:#CBD5E1;
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.om-p-back .ic{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.1}
+.om-p-title{flex:1 1 auto;min-width:0;font-size:12px;font-weight:750;color:#F1F5F9;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.om-p-count{flex:0 0 auto;font-size:11.5px;font-weight:750;color:#94A3B8;background:none;
+  border-radius:0;padding:0;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.om-p-mid{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px}
+.om-canvas{flex:1 1 auto;min-width:0;display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:10px 0}
+.om-axis{display:flex;flex-direction:column;align-items:center;text-align:center;padding:4px 8px}
+.om-axis + .om-axis{border-left:1px solid rgba(255,255,255,.1)}
+.om-ax-ic{width:56px;height:40px;stroke:#38BDF8;fill:none;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px}
+.om-axis b{font-size:12.5px;font-weight:800;color:#F8FAFC;line-height:1.25;white-space:nowrap}
+.om-axis em{font-style:normal;font-size:10.5px;font-weight:500;color:#94A3B8;line-height:1.3;
+  margin-top:2px;white-space:nowrap}
+.om-rail{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:0 2px;border-radius:0;background:none;border:0}
+.om-rail > span{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;color:#CBD5E1}
+.om-rail .ic{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9}
+.om-rail em{font-style:normal;font-size:10px;font-weight:700;line-height:1.1;white-space:nowrap}
+.om-rail .om-spd{font-size:10.5px;font-weight:850;line-height:1.2;color:#38BDF8;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.om-rail > span.on{color:#38BDF8}
+.om-p-bot{border-radius:0;background:none;border:0;padding:2px 0 0}
+.om-p-en{font-size:13px;font-weight:750;color:#fff;line-height:1.35}
+.om-p-ko{margin-top:2px;font-size:11px;font-weight:500;color:#CBD5E1;line-height:1.4}
+.om-p-bar{height:3px;border-radius:99px;background:#263445;margin-top:10px;overflow:hidden}
+.om-p-bar i{display:block;height:100%;border-radius:99px;background:var(--brand,#0095F6)}
+
+/* --- 온보딩 공통 스택 --- */
+.om-stage{width:100%;display:flex;flex-direction:column;gap:9px}
+
+/* --- 온보딩 Step 2 : 단어/구문 & 북마크 --- */
+.om-sub-card{border-radius:15px;background:#131C26;border:1px solid #1E293B;padding:14px 15px}
+.om-tokens{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.om-w{display:inline-flex;align-items:center;padding:3px 8px;border-radius:7px;background:#223040;
+  color:#F8FAFC;font-size:12.5px;font-weight:650;line-height:1.35}
+.om-w.phr{background:#14494E;border:1px solid #2DD4BF;color:#CCFBF1;font-weight:800}
+.om-sub-ko{margin-top:8px;font-size:11.5px;font-weight:500;color:#CBD5E1;line-height:1.4}
+.om-pop-card{border-radius:14px;background:#15181D;border:1px solid #272D36;padding:14px 15px}
+.om-pop-top{display:flex;align-items:center;gap:8px}
+.om-pop-top b{flex:1 1 auto;min-width:0;font-size:14px;font-weight:750;color:#fff;letter-spacing:-.01em}
+.om-star{flex:0 0 auto;color:#FFB800;display:grid;place-items:center}
+.om-star .ic{width:15px;height:15px;fill:currentColor;stroke:currentColor}
+.om-pop-ko{margin-top:5px;font-size:12.5px;font-weight:500;color:#CBD5E1;line-height:1.4}
+
+/* --- 온보딩 Step 3 : 3축 쉐도잉 분석 그래프 --- */
+.om-an-card{width:100%;border-radius:16px;background:#fff;border:1px solid #E5E9EF;padding:14px 15px}
+.om-an-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.om-an-score{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:1px;background:none;
+  color:var(--brand,#0095F6);border-radius:0;padding:0;font-variant-numeric:tabular-nums}
+.om-an-score b{font-size:15.5px;font-weight:850;line-height:1.1}
+.om-an-score small{font-size:11px;font-weight:750}
+.om-an-title{font-size:12.5px;font-weight:800;color:#0F172A}
+.om-an-lg{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:10.5px;
+  font-weight:650;color:#64748B;white-space:nowrap}
+.om-an-lg i{display:inline-block;width:11px;height:3px;border-radius:99px}
+.om-an-lg i.ref{background:#94A3B8}
+.om-an-lg i.me{background:var(--brand,#0095F6)}
+.om-an-plot{border-radius:11px;background:#F8FAFC;border:1px solid #EEF2F6;padding:6px 8px;margin-bottom:12px}
+.om-an-svg{display:block;width:100%;height:74px}
+.om-axes{display:flex;flex-direction:column;gap:8px}
+.om-ax{display:grid;grid-template-columns:34px 1fr 24px;align-items:center;gap:10px;font-size:12px}
+.om-ax span{font-weight:700;color:#334155}
+.om-ax i{display:block;height:7px;border-radius:99px;background:#EEF2F6;overflow:hidden}
+.om-ax b{display:block;height:100%;border-radius:99px;background:var(--brand,#0095F6)}
+.om-ax em{font-style:normal;text-align:right;font-weight:800;color:#0F172A;font-variant-numeric:tabular-nums}
+
+/* --- 온보딩 Step 4 : 테스트 & 메달 --- */
+.om-t-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px}
+.om-t-cut{font-size:12px;font-weight:800;color:var(--brand,#0095F6);background:none;
+  border-radius:0;padding:0;white-space:nowrap}
+.om-t-meta{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;
+  color:#64748B;white-space:nowrap}
+.om-t-meta .ic{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2}
+.om-t-list{display:flex;flex-direction:column;gap:8px}
+.om-t-row{display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:14px;
+  background:#fff;border:1px solid #E5E9EF}
+.om-med{width:22px;height:22px;flex:0 0 auto;display:block}
+.om-med.bronze{color:#CD7F32}
+.om-med.silver{color:#94A3B8}
+.om-med.gold{color:#F5B301}
+.om-t-tx{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.om-t-tx b{font-size:13.5px;font-weight:800;color:#0F172A;line-height:1.25}
+.om-t-tx em{font-style:normal;font-size:11.5px;font-weight:550;color:#64748B;line-height:1.3}
+.om-t-time{flex:0 0 auto;font-size:12.5px;font-weight:800;color:#475569;background:none;
+  border-radius:0;padding:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* --- 온보딩 Step 5 : 일일 학습 목표 & 랭킹 --- */
+.om-g-box{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:13px 10px;
+  border-radius:15px;background:#131C26;border:1px solid #1E293B}
+.om-g-item{display:flex;flex-direction:column;align-items:center;gap:6px}
+.om-g-ring{position:relative;width:42px;height:42px;display:grid;place-items:center;color:#E6F3FB}
+.om-gk{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.om-gk-bg{fill:none;stroke:#27374A;stroke-width:2.6}
+.om-gk-fg{fill:none;stroke:#7BD8FF;stroke-width:2.6;stroke-linecap:round}
+.om-g-ring .ic{width:15px;height:15px;stroke:#E6F3FB;fill:none;stroke-width:2}
+.om-g-item em{font-style:normal;font-size:10.5px;font-weight:700;color:#E2E8F0;white-space:nowrap}
+.om-rk-box{border-radius:15px;background:#fff;border:1px solid #E5E9EF;padding:11px 12px;
+  display:flex;flex-direction:column;gap:6px}
+.om-rk-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px 2px}
+.om-rk-head b{font-size:12px;font-weight:800;color:#0F172A}
+.om-rk-head span{font-size:10.5px;font-weight:650;color:#64748B}
+.om-rk-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:11px;
+  background:transparent;border:1.5px solid transparent}
+.om-rk-row.me{background:#FFFBEB;border-color:#FACC15}
+.om-rk-badge{flex:0 0 28px;display:flex;align-items:center;justify-content:center}
+.om-rk-row .rk-crown{width:24px;height:19px;display:block}
+.om-rk-id{flex:1 1 auto;min-width:0;font-size:13px;font-weight:700;color:#0F172A}
+.om-rk-row.me .om-rk-id{font-weight:800}
+.om-rk-val{flex:0 0 auto;font-size:12.5px;font-weight:800;color:#475569;font-variant-numeric:tabular-nums}
+.om-rk-row.me .om-rk-val{color:#0F172A}
+
+/* --- 온보딩 Step 6 : 학습 언어 선택 --- */
+.ob-pick-ic{display:block;width:46px;height:46px;margin:0 0 18px}
 .ob-step.is-pick .ob-t{margin-bottom:8px}
-.ob-step.is-pick .ob-d{margin-bottom:22px}
-.ob-step.is-pick .ob-langs{margin-top:4px}
-.ob-lang{position:relative;height:54px;font-size:13.5px}
-.ob-lang.on::after{content:"✓";position:absolute;right:11px;top:50%;
-  transform:translateY(-50%);font-size:11px;font-weight:900;color:#fff;line-height:1}
+.ob-step.is-pick .ob-d{margin-bottom:24px}
+.ob-langs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ob-lang{position:relative;height:54px;border:1px solid #E5E9EF;border-radius:13px;background:#F8FAFC;
+  font-family:inherit;font-size:14px;font-weight:750;color:#334155;letter-spacing:-.01em;cursor:pointer}
+.ob-lang.on{background:var(--brand,#0095F6);border-color:var(--brand,#0095F6);color:#fff}
+.ob-lang.on::after{content:"✓";position:absolute;right:12px;top:50%;
+  transform:translateY(-50%);font-size:12px;font-weight:900;color:#fff;line-height:1}
 
-/* 쉐도잉 : 미니 플레이어 목업 + 실제 결과 화면 겹침 */
-.art-shadow{display:block}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.ob-d b{color:#0085FF;font-weight:800}
-
-/* 아이폰 SE 등 낮은 화면 : 자막이 우측 레일과 겹치지 않게 */
+/* 아이폰 SE 등 낮은 화면 : 자막이 우측 레일과 겹치지 않게 + 온보딩 여백 조정 */
 @media (max-height:740px){
   .vrail{top:32%;gap:8px}
   .vrail .rail{width:46px}
   .vrail .rail .ic{width:21px;height:21px}
   .vrail .rail-lab{font-size:8px}
   .vbottom > .vsub{padding-right:50px}
-  .ob-art{min-height:200px;margin:2px 0 18px}
-  .ob-t{font-size:22px}
+  .ob-art{margin:0 0 14px}
+  .ob-t{font-size:21.5px}
 }
 @media (max-height:640px){
   .vrail{top:27%;gap:6px}
@@ -2175,69 +2229,17 @@ body.tab-home #head-streak{display:none!important}
   .vbottom > .vsub{padding-right:46px}
   .sub-en{font-size:13px;line-height:1.5}
   .sub-ko{font-size:11.5px}
-  .ob-art{min-height:168px;margin:0 0 14px}
-  .ob-t{font-size:20px}
-  .ob-d{font-size:12px}
-  .as-phone{max-width:200px}
-  .art-note{height:176px}
-  .an-card.back{top:88px}
+  .ob-top{padding:12px 20px 2px}
+  .ob-art{margin:0 0 10px}
+  .ob-t{font-size:19.5px;margin-bottom:6px}
+  .ob-d{font-size:12.5px}
+  .om-player,.om-an-card{padding:10px}
+  .om-p-mid{margin-bottom:8px}
+  .om-ax-ic{height:32px;margin-bottom:5px}
+  .om-an-svg{height:58px}
+  .om-t-row{padding:9px 11px}
+  .om-g-box{padding:10px 8px}
 }
-
-.as-shot{position:absolute;left:9px;bottom:9px;width:56%;border-radius:9px;border:2px solid #fff;
-  background:#0B1524;padding:6px 7px 5px;box-shadow:0 10px 22px -14px rgba(15,23,42,.5);display:block}
-
-/* ================= v8.14.0 ================= */
-
-/* --- 온보딩 2 : 실제 플레이어 화면 기준 미니 목업 --- */
-.as-phone{position:relative;width:100%;max-width:252px;margin:0 auto}
-.as-fr{position:relative;aspect-ratio:9/13;border-radius:16px;overflow:hidden;
-  background:linear-gradient(168deg,#151B23 0%,#1E2A36 56%,#0D1218 100%);border:1px solid #DFE7EF}
-.as-top{position:absolute;left:10px;right:10px;top:10px;display:flex;align-items:center;
-  justify-content:space-between;gap:8px}
-.as-top span{font-size:7px;font-weight:700;color:rgba(255,255,255,.8);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.as-top b{flex:0 0 auto;font-size:6.5px;font-weight:800;color:rgba(255,255,255,.62)}
-.as-sub{position:absolute;left:10px;right:50px;bottom:12px;display:flex;flex-direction:column;gap:4px}
-.as-sub span{font-size:7.5px;line-height:1.5;font-weight:700;color:#fff;
-  background:rgba(12,22,32,.7);border-radius:6px;padding:4px 6px}
-.as-sub em{font-style:normal;font-size:6.5px;line-height:1.5;color:#D8E7F4;
-  background:rgba(12,22,32,.55);border-radius:6px;padding:3px 6px}
-.as-rail{position:absolute;right:8px;top:47%;transform:translateY(-42%);
-  display:flex;flex-direction:column;align-items:center;gap:10px}
-.as-rail > span{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;
-  width:36px;color:rgba(255,255,255,.66)}
-.as-rail .ic{width:13px;height:13px;stroke:currentColor;stroke-width:1.85;fill:none}
-.as-rail em{font-style:normal;font-size:5.5px;font-weight:750;letter-spacing:-.03em}
-.as-rail .as-cc{font-size:8px;font-weight:900;letter-spacing:-.06em;line-height:1;color:currentColor}
-.as-rail > span.on{color:#2CA9FF}
-.as-rail > span.on em{color:#2CA9FF;font-weight:850}
-/* 아이콘 중심 기준 링 : 아이콘 래퍼에 그려 라벨 높이와 무관하게 정렬 */
-.as-rail .icw{position:relative;display:flex;align-items:center;justify-content:center;
-  width:14px;height:14px}
-
-/* 결과 화면 패널 : 한 줄 파형 */
-.as-shot{position:absolute;left:10px;bottom:10px;width:62%;border-radius:10px;
-  border:1.6px solid rgba(255,255,255,.9);background:#0B1524;padding:6px 7px 5px;
-  box-shadow:0 10px 22px -14px rgba(0,0,0,.8)}
-.as-sh-h{display:flex;align-items:center;gap:4px;margin-bottom:3px}
-.as-tag{flex:0 0 auto;font-size:5.5px;font-weight:800;color:#fff;background:#6D5CE0;
-  border-radius:99px;padding:1px 5px}
-.as-sh-h em{flex:1 1 auto;min-width:0;font-style:normal;font-size:5px;font-weight:600;
-  color:rgba(255,255,255,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.as-sh-h b{flex:0 0 auto;font-size:5px;font-weight:800;color:#7BD8FF}
-.as-wave-svg{display:block;width:100%;height:22px}
-.as-sh-l{display:flex;gap:8px;margin-top:3px}
-.as-sh-l span{display:inline-flex;align-items:center;gap:3px;font-size:5px;font-weight:700;
-  color:rgba(255,255,255,.62)}
-.as-sh-l span::before{content:"";width:9px;height:3px;border-radius:99px;background:currentColor}
-.as-sh-l .k1{color:#A08CFF}
-.as-sh-l .k2{color:#F472B6}
-
-/* --- 온보딩 3 : 난이도 메달 --- */
-.at-med{flex:0 0 auto;width:17px;height:17px;color:#E2E8F0;fill:currentColor;stroke:currentColor}
-.at-med.b{color:#C4794C}
-.at-med.s{color:#98A4B3}
-.at-med.g{color:#D8A21D}
 
 /* --- 설정 : 그룹 리스트 --- */
 .set-group{background:#fff;border:1px solid #EDF1F6;border-radius:14px;overflow:hidden}

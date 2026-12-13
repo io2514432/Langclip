@@ -138,7 +138,7 @@ function renderSettings() {
   const tb = $("#set-tour");
   if (tb) {
     tb.innerHTML = `<div class="set-group"><button class="set-row" id="set-tour-btn">
-        <span class="set-n">앱 둘러보기</span>
+        <span class="set-n">앱 사용법 익히기</span>
       </button></div>`;
     const b = $("#set-tour-btn");
     if (b) b.onclick = () => obShow(true);
@@ -281,7 +281,7 @@ async function mountPlayer(videoId) {
 }
 
 
-const OB = { i: 0, n: 5, lang: null, tour: false };
+const OB = { i: 0, n: 6, lang: null, tour: false, dir: 1 };
 const OB_KEY = "lc_onboard_v1";
 
 function obRenderLangs() {
@@ -298,32 +298,105 @@ function obRenderLangs() {
   });
 }
 
+function obGo(idx) {
+  if (idx < 0 || idx >= OB.n || idx === OB.i) return;
+  OB.dir = idx < OB.i ? -1 : 1;
+  OB.i = idx;
+  obPaint();
+}
+
 function obPaint() {
-  $$("#ob-body .ob-step").forEach((s) => s.classList.toggle("is-on", +s.dataset.step === OB.i));
+  $$("#ob-body .ob-step").forEach((s) => {
+    const on = +s.dataset.step === OB.i;
+    s.classList.toggle("is-on", on);
+    s.classList.toggle("from-prev", on && OB.dir < 0);
+  });
   const box = $("#ob-dots");
-  if (box) box.innerHTML = Array.from({ length: OB.n }, (_, k) => `<i class="${k === OB.i ? "on" : ""}"></i>`).join("");
+  if (box) {
+    box.innerHTML = Array.from({ length: OB.n }, (_, k) =>
+      `<button type="button" class="ob-dot${k === OB.i ? " on" : ""}" data-ob-dot="${k}" aria-label="${k + 1}단계"></button>`
+    ).join("");
+    box.querySelectorAll("[data-ob-dot]").forEach((el) => {
+      el.onclick = () => obGo(+el.dataset.obDot);
+    });
+  }
+  const skip = $("#ob-skip");
+  if (skip) skip.hidden = OB.i >= OB.n - 1;
   const cta = $("#ob-cta");
   const last = OB.i === OB.n - 1;
-  const pick = OB.n === 5;
+  const pick = OB.n === 6;
   if (cta) {
     cta.disabled = last && pick && !OB.lang;
     cta.textContent = !last ? "다음"
-      : (pick ? (OB.lang ? "시작하기" : "언어를 선택해 주세요") : "시작하기");
+      : (pick ? (OB.lang ? "시작하기" : "언어를 선택해 주세요") : "확인");
   }
   const body = $("#ob-body");
   if (body) body.scrollTop = 0;
+}
+
+function obSkip() {
+  if (OB.n < 6) return obClose();
+  obGo(5);
+}
+
+function bindObSwipe() {
+  const host = $("#ob-in");
+  if (!host || host._obSwipe) return;
+  host._obSwipe = true;
+  let st = null;
+  let lastSwipeAt = 0;
+  const finish = (x, y) => {
+    const s0 = st; st = null;
+    if (!s0) return;
+    const dx = x - s0.x;
+    const dy = y - s0.y;
+    const ms = Date.now() - s0.ms;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.25 || ms > 900) return;
+    const nextIdx = dx < 0 ? OB.i + 1 : OB.i - 1;
+    if (nextIdx < 0 || nextIdx >= OB.n) return;
+    lastSwipeAt = Date.now();
+    obGo(nextIdx);
+  };
+  host.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) { st = null; return; }
+    if (!e.isPrimary) { st = null; return; }
+    const t = e.target;
+    if (t && t.closest && t.closest("button,input,textarea,select")) { st = null; return; }
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, ms: Date.now() };
+  });
+  host.addEventListener("pointermove", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    st.lx = e.clientX;
+    st.ly = e.clientY;
+  });
+  host.addEventListener("pointerup", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    finish(e.clientX, e.clientY);
+  });
+  host.addEventListener("pointercancel", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    finish(e.lx, e.ly);
+  });
+  host.addEventListener("click", (e) => {
+    if (Date.now() - lastSwipeAt < 300) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
 }
 
 function obShow(tour) {
   const box = $("#ob");
   if (!box) return;
   OB.i = 0;
+  OB.dir = 1;
   OB.tour = !!tour;
   OB.lang = tour ? learnLang() : null;
   /* 설정에서 다시 볼 때 이미 언어를 골랐으면 언어 선택 단계는 건너뜀 */
-  OB.n = (tour && OB.lang) ? 4 : 5;
-  $$("#ob-body .ob-step").forEach((s) => { if (+s.dataset.step === 4) s.hidden = OB.n < 5; });
+  OB.n = (tour && OB.lang) ? 5 : 6;
+  $$("#ob-body .ob-step").forEach((s) => { if (+s.dataset.step === 5) s.hidden = OB.n < 6; });
   box.hidden = false;
+  bindObSwipe();
   obRenderLangs();
   obPaint();
 }
@@ -341,11 +414,10 @@ function obClose() {
 
 function obNext() {
   if (OB.i >= OB.n - 1) {
-    if (OB.n === 5 && !OB.lang) return;
+    if (OB.n === 6 && !OB.lang) return;
     return obClose();
   }
-  OB.i += 1;
-  obPaint();
+  obGo(OB.i + 1);
 }
 
 /* ================= 홈 ================= */
@@ -2200,6 +2272,8 @@ function bind() {
   $("#btn-save-blocks").onclick = saveBlocks;
   const obCta = $("#ob-cta");
   if (obCta) obCta.onclick = obNext;
+  const obSkipBtn = $("#ob-skip");
+  if (obSkipBtn) obSkipBtn.onclick = obSkip;
   const setTab = document.querySelector('.tab[data-tab="s-settings"]');
   if (setTab) setTab.addEventListener("click", () => setTimeout(renderSettings, 0));
   $$(".rk-tab").forEach((el) => {
@@ -2427,8 +2501,19 @@ function bind() {
         if (!AK.flip) { e.preventDefault(); akFlip(); return; }
       }
     }
+    if (e.key === "Escape") {
+      const ob = $("#ob");
+      if (ob && !ob.hidden && OB.tour) { e.preventDefault(); obClose(); return; }
+    }
     if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (inField) return;
+      const ob = $("#ob");
+      if (ob && !ob.hidden) {
+        e.preventDefault();
+        const nextIdx = e.key === "ArrowRight" ? OB.i + 1 : OB.i - 1;
+        if (nextIdx >= 0 && nextIdx < OB.n) obGo(nextIdx);
+        return;
+      }
       if ($("#s-play").classList.contains("is-active")) {
         e.preventDefault();
         step(e.key === "ArrowRight" ? 1 : -1);
@@ -3711,7 +3796,11 @@ stopAudioBar = function () {
       return false;
     }
     const ob = $("#ob");
-    if (ob && !ob.hidden) { obClose(); return true; }
+    if (ob && !ob.hidden) {
+      if (OB.i > 0) { obGo(OB.i - 1); return true; }
+      if (OB.tour) { obClose(); return true; }
+      return true;
+    }
     const tcele = document.getElementById("tcele");
     if (tcele && !tcele.hidden) { tcele.hidden = true; return true; }
     const cele = $("#cele");
