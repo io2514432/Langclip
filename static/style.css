@@ -2684,3 +2684,22 @@ body{
 .speed-badge{display:inline-flex;align-items:center;justify-content:center;min-width:35px;height:22px;padding:0 5px;border:1.75px solid currentColor;border-radius:6px;font-size:10.5px;font-weight:850;line-height:1;letter-spacing:-.03em;color:#fff;font-variant-numeric:tabular-nums;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
 .rail.on .speed-badge{color:#7BD8FF}
 @media (max-height:740px){.speed-badge{min-width:31px;height:19px;font-size:9.5px;padding:0 4px}}
+
+/* ================= v8.14.61 · 배속 텍스트 · 팝업 등장 · 쇼츠 스와이프 · 반복 버튼 ================= */
+.speed-badge{min-width:auto;height:25px;padding:0;border:0;border-radius:0;background:none;font-size:15px;font-weight:850;letter-spacing:-.04em;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75);filter:none}
+.rail.on .speed-badge{color:#7BD8FF}
+@media (max-height:740px){.speed-badge{min-width:auto;height:21px;padding:0;font-size:13px}}
+
+@keyframes tpopBgIn{from{opacity:0}to{opacity:1}}
+@keyframes tpopIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+.tpop:not([hidden]) .tpop-bg,.tcele:not([hidden]) .tcele-bg,.cele-wrap:not([hidden]) .cele-bg{animation:tpopBgIn .18s ease-out both}
+.tpop:not([hidden]) .tpop-box,.tcele:not([hidden]) .tcele-box,.cele-wrap:not([hidden]) .cele-box{animation:tpopIn .24s cubic-bezier(.2,.85,.3,1) both}
+
+#s-play .vstage,#s-play .vsub,#s-play .sub-en,#s-play .sub-en .w,#s-play .sub-ko{touch-action:none}
+#s-play .vstage > .vframe,#s-play .vstage > .vbottom,#s-play .vstage > .vtop{transition:transform .2s cubic-bezier(.2,.8,.3,1),opacity .18s ease}
+#s-play .vstage.swv-out-up > .vframe,#s-play .vstage.swv-out-up > .vbottom,#s-play .vstage.swv-out-up > .vtop{transform:translateY(-28px);opacity:0;transition:transform .16s ease-in,opacity .16s ease}
+#s-play .vstage.swv-out-down > .vframe,#s-play .vstage.swv-out-down > .vbottom,#s-play .vstage.swv-out-down > .vtop{transform:translateY(28px);opacity:0;transition:transform .16s ease-in,opacity .16s ease}
+#s-play .vstage.swv-in-up > .vframe,#s-play .vstage.swv-in-up > .vbottom,#s-play .vstage.swv-in-up > .vtop{transform:translateY(28px);opacity:0;transition:none}
+#s-play .vstage.swv-in-down > .vframe,#s-play .vstage.swv-in-down > .vbottom,#s-play .vstage.swv-in-down > .vtop{transform:translateY(-28px);opacity:0;transition:none}
+
+#abar-loop.on{background:var(--brand,#0095F6);color:#fff;box-shadow:none}

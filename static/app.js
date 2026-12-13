@@ -2347,6 +2347,16 @@ function bind() {
         slideTo(dx > 0 ? -1 : 1);
         return;
       }
+      if (Math.abs(dy) >= 54 && Math.abs(dy) > Math.abs(dx) * 1.25 && ms < 900) {
+        if (!hasOpenOverlay()) {
+          const wp = document.getElementById("word-pop");
+          if (!wp || wp.hidden) {
+            lastSwipeAt = Date.now();
+            if (typeof swipeVideo === "function") swipeVideo(dy < 0 ? 1 : -1);
+          }
+        }
+        return;
+      }
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && ms < 500 && s0.onVtap) togglePlay();
     });
     vstage.addEventListener("pointercancel", () => { p0 = null; });
@@ -2435,6 +2445,14 @@ function bind() {
           return;
         }
       }
+    }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (inField) return;
+      if ($("#s-play").classList.contains("is-active") && SH.phase === "idle" && !hasOpenOverlay()) {
+        e.preventDefault();
+        if (typeof swipeVideo === "function") swipeVideo(e.key === "ArrowDown" ? 1 : -1);
+      }
+      return;
     }
     if (!$("#s-play").classList.contains("is-active")) return;
     if (inField) return;
@@ -3539,7 +3557,6 @@ function toggleAuLoop() {
   AU.loop = !AU.loop;
   const b = $("#abar-loop");
   if (b) b.classList.toggle("on", AU.loop);
-  toast(AU.loop ? "이 문장을 계속 반복합니다" : "반복을 껐습니다");
 }
 
 $("#abar-play").onclick = toggleSegAudio;

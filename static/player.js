@@ -1,7 +1,37 @@
 /* Langclip · 플레이어 (재생·자막·틱) — app.js 에서 분리 (v8.14.8) */
 
 /* ================= 플레이어 ================= */
-async function openVideo(v, idx = 0) {
+const FEED = { ids: [], pos: 0, busy: false };
+
+function feedShuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function videoHasMedal(v) {
+  return !!(v && ((Array.isArray(v.medals) && v.medals.length > 0) || v.complete));
+}
+
+function buildFeed(startVideo) {
+  if (!startVideo) { FEED.ids = []; FEED.pos = 0; return; }
+  const lang = startVideo.lang || (typeof learnLang === "function" ? learnLang() : "en");
+  const pool = (S.videos || []).filter((x) => x && (x.lang || "en") === lang && x.id !== startVideo.id);
+  const noMedal = pool.filter((x) => !videoHasMedal(x));
+  const withMedal = pool.filter((x) => videoHasMedal(x));
+  FEED.ids = [
+    startVideo.id,
+    ...feedShuffle(noMedal).map((x) => x.id),
+    ...feedShuffle(withMedal).map((x) => x.id),
+  ];
+  FEED.pos = 0;
+}
+
+async function openVideo(v, idx = 0, opts) {
+  if (!opts || !opts.fromFeed) buildFeed(v);
   closeWave(true);
   stopAudioBar();
   S.cur = v;
@@ -19,6 +49,36 @@ async function openVideo(v, idx = 0) {
   await mountPlayer(v.yt);
   setTimeout(() => { sizeVideo(); playFrom(S.idx); }, 350);
   startTick();
+}
+
+async function swipeVideo(dir) {
+  if (FEED.busy || SLIDING || SH.phase !== "idle" || !S.cur) return;
+  const nextPos = FEED.pos + dir;
+  if (nextPos < 0 || nextPos >= FEED.ids.length) return;
+  const nv = (S.videos || []).find((x) => x.id === FEED.ids[nextPos]);
+  if (!nv) return;
+  const st = document.getElementById("vstage");
+  FEED.busy = true;
+  FEED.pos = nextPos;
+  const outC = dir > 0 ? "swv-out-up" : "swv-out-down";
+  const inC = dir > 0 ? "swv-in-up" : "swv-in-down";
+  try {
+    if (st) {
+      st.classList.add(outC);
+      await new Promise((r) => setTimeout(r, 160));
+      st.classList.remove(outC);
+    }
+    await openVideo(nv, 0, { fromFeed: true });
+    if (st) {
+      st.classList.add(inC);
+      void st.offsetWidth;
+      st.classList.remove(inC);
+      await new Promise((r) => setTimeout(r, 220));
+    }
+  } finally {
+    if (st) st.classList.remove(outC, inC);
+    FEED.busy = false;
+  }
 }
 
 const HEARD = new Set();
