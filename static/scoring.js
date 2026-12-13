@@ -791,6 +791,7 @@ function startVerify() {
 }
 
 function goHome() {
+  if (typeof stopTestTimer === "function") stopTestTimer();
   TQ.on = false; TQ.res = []; TQ.phase = "q";
   VF.on = false; VF.typed = {}; VF.stage = "recall";
   document.body.classList.remove("vf-focus");
@@ -809,6 +810,7 @@ function exitVerify(ask) {
       : `작성한 답변 ${done}개가 사라집니다.\n\n백지 테스트를 나갈까요?`;
     if (!confirm(msg)) return;
   }
+  if (typeof stopTestTimer === "function") stopTestTimer();
   TQ.on = false; TQ.res = []; TQ.item = null; TQ.phase = "q";
   VF.on = false;
   VF.typed = {}; VF.stage = "recall";
@@ -870,6 +872,7 @@ async function submitRecall() {
 const PASS_SCORE = 80;   // verify.py 의 PASS_SCORE 와 같은 값
 
 async function submitVerify() {
+  if (typeof stopTestTimer === "function") stopTestTimer();
   const b = $("#vf-submit");
   const label = b ? b.textContent : "";
   if (b) { b.disabled = true; b.textContent = "채점 중…"; }
@@ -927,6 +930,9 @@ function recallLineHtml(tokens) {
 }
 
 function renderVerifyResult() {
+  if (typeof stopTestTimer === "function") stopTestTimer();
+  const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = "";
+  const progEl = document.getElementById("vf-prog"); if (progEl) progEl.textContent = "";
   const r = VF.result || {};
   const rc = (r.stages || {}).recall || {};
   const rows = rc.rows || [];
@@ -971,7 +977,11 @@ function renderVerifyResult() {
     if (S.cur) S.cur.complete = true;
     tqCelebrate(score, okN, rows.length, bb || score);
   }, 340);
-  $("#tr-again").onclick = () => { clearInterval(window.__vrStop); beginTest("recall"); };
+  $("#tr-again").onclick = () => {
+    clearInterval(window.__vrStop);
+    if (typeof openTestStartPop === "function") openTestStartPop("recall");
+    else beginTest("recall");
+  };
   $("#tr-close").onclick = () => { clearInterval(window.__vrStop); exitVerify(false); };
   $("#vf-body").scrollTop = 0;
 }

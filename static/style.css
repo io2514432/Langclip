@@ -1377,9 +1377,8 @@ body.vf-focus .screens{height:100%}
 
 /* ================= v7.9 · 오늘 학습 목표 도넛 ================= */
 .goals{display:flex;align-items:center;justify-content:center;gap:16px;padding:2px 0 3px}
-.goal{position:relative;width:34px;height:34px;border:0;background:none;padding:0;cursor:pointer;
+.goal{position:relative;width:36px;height:36px;border:0;background:none;padding:0;cursor:pointer;
   display:grid;place-items:center}
-.goal:first-child{width:40px;height:40px}
 .gk{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .gk-bg{fill:none;stroke:rgba(255,255,255,.20);stroke-width:2.4}
 .gk-fg{fill:none;stroke:#7BD8FF;stroke-width:2.4;stroke-linecap:round;
@@ -1387,7 +1386,6 @@ body.vf-focus .screens{height:100%}
 .goal.done .gk-fg{stroke:#4ADE80}
 .gi{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
   background:rgba(8,20,32,.55)}
-.goal:first-child .gi{width:30px;height:30px}
 .gi .ic{width:14px;height:14px;stroke:#E6F3FB;stroke-width:1.9}
 .goal.done .gi .ic{stroke:#4ADE80}
 
@@ -2609,3 +2607,40 @@ body{
 .res-ax b{display:block;height:100%;width:0;border-radius:99px;background:var(--brand,#0095F6);transition:width .35s ease}
 .res-ax b.low{background:#F59E0B}
 .res-ax em{font-style:normal;text-align:right;font-weight:800;color:#0F172A;font-variant-numeric:tabular-nums}
+
+/* ================= v8.14.57 · 평가 안내/타이머 · 레일 · 하단 목표 정렬 ================= */
+.test-title-wrap{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:7px}
+.test-title-wrap .test-title{flex:0 1 auto}
+.test-seq{flex:0 0 auto;font-size:13px;font-weight:700;color:#94A3B8;font-variant-numeric:tabular-nums}
+.test-seq:empty{display:none}
+.test-timer{flex:0 0 auto;font-size:13.5px;font-weight:800;color:#334155;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.test-timer.low{color:#E2564F}
+
+.tpop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px}
+.tpop[hidden]{display:none}
+.tpop-bg{position:absolute;inset:0;background:rgba(15,23,42,.42)}
+.tpop-box{position:relative;width:min(88vw,328px);padding:26px 22px 20px;border-radius:18px;background:#fff;border:1px solid #E5E9EF;text-align:center;box-shadow:none}
+.tpop-ic{width:46px;height:46px;margin:0 auto 14px;border-radius:50%;background:#E2E8F0;color:#fff;font-size:24px;font-weight:900;display:grid;place-items:center;line-height:1}
+.tpop-msg{font-size:14px;line-height:1.65;font-weight:650;color:#0F172A;word-break:keep-all}
+.tpop-msg b{font-weight:800;color:#0F172A}
+.tpop-limit{margin-top:10px;font-size:14px;font-weight:800;color:#0F172A;font-variant-numeric:tabular-nums}
+.tpop-limit[hidden]{display:none}
+.tpop-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.tpop-acts.single,.tpop-acts:has([hidden]){grid-template-columns:1fr}
+.tpop-acts .btn{width:100%;height:46px;min-height:46px;margin:0;border-radius:12px;font-size:14px;font-weight:750;background-image:none !important;box-shadow:none !important}
+.tpop-acts .btn.primary{background-color:var(--brand,#0095F6);color:#fff;border:0}
+.tpop-acts .btn.primary:active{background-color:#0082D9}
+.tpop-acts .btn.ghost{background-color:#F2F4F6;color:#334155;border:0}
+.tpop-acts .btn.ghost:active{background-color:#E8EDF2}
+.tpop-acts [hidden]{display:none}
+
+.vrail{top:44%;gap:15px}
+@media (max-height:740px){.vrail{top:38%;gap:10px}}
+@media (max-height:640px){.vrail{top:34%;gap:8px}}
+
+.vbottom .gbar{min-height:44px;height:calc(44px + env(safe-area-inset-bottom,0px));padding:0;margin:0 -14px}
+.vbottom .goals{left:0;right:0;top:0;height:44px;display:flex !important;align-items:center;justify-content:center;gap:16px;margin:0;padding:0}
+.vbottom .goal-note,.vbottom .gdone{height:44px}
+.goals .goal,.goals .goal:first-child{flex:0 0 36px;width:36px;height:36px;margin:0;padding:0;display:grid;place-items:center}
+.goals .goal .gi,.goals .goal:first-child .gi{width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+.goals .goal .gi .ic{display:block;width:14px;height:14px}

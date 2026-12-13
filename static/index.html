@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.56" />
+<link rel="stylesheet" href="/style.css?v=8.14.57" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -175,9 +175,6 @@
 
 
           <div class="vrail">
-            <button class="rail" id="btn-script" title="전체 스크립트">
-              <svg class="ic"><use href="#i-script"/></svg><span class="rail-lab">대본</span>
-            </button>
             <button class="rail" id="btn-test" title="백지 테스트 · 전체 타이핑">
               <i class="icw"><svg class="ic"><use href="#i-check"/></svg></i><span class="rail-lab">테스트</span>
             </button>
@@ -249,7 +246,7 @@
                 </button>
                 <button class="goal" id="goal-shadow" data-goal="shadow">
                   <svg class="gk" viewBox="0 0 44 44"><circle class="gk-bg" cx="22" cy="22" r="19"/><circle class="gk-fg" cx="22" cy="22" r="19"/></svg>
-                  <span class="gi"><i class="icw"><svg class="ic"><use href="#i-mic"/></svg></i></span>
+                  <span class="gi"><svg class="ic"><use href="#i-mic"/></svg></span>
                 </button>
               </div>
               <div class="goal-note" id="goal-note"></div>
@@ -390,8 +387,11 @@
       <section class="screen" id="s-verify">
         <div class="test-head">
           <button class="vf-back" id="btn-verify-close" aria-label="나가기"><svg class="ic"><use href="#i-left"/></svg></button>
-          <div class="test-title" id="vf-title">테스트</div>
-          <div class="test-prog" id="vf-prog"></div>
+          <div class="test-title-wrap">
+            <span class="test-title" id="vf-title">테스트</span>
+            <span class="test-seq" id="vf-seq"></span>
+          </div>
+          <div class="test-prog test-timer" id="vf-prog"></div>
         </div>
         <div class="tq-gauge" id="vfgauge"><i id="tq-bar"></i></div>
         <div class="scroll vf-scroll" id="vf-body"></div>
@@ -731,6 +731,18 @@
         <button class="tcele-home" id="tcele-home">홈으로</button>
       </div>
     </div>
+    <div class="tpop" id="test-pop" hidden>
+      <div class="tpop-bg" id="tpop-bg"></div>
+      <div class="tpop-box" role="dialog" aria-modal="true">
+        <div class="tpop-ic" aria-hidden="true">!</div>
+        <div class="tpop-msg" id="tpop-msg"></div>
+        <div class="tpop-limit" id="tpop-limit" hidden></div>
+        <div class="tpop-acts" id="tpop-acts">
+          <button type="button" class="btn ghost" id="tpop-cancel">취소</button>
+          <button type="button" class="btn primary" id="tpop-ok">평가 시작</button>
+        </div>
+      </div>
+    </div>
     <div class="cele-wrap" id="cele" hidden>
       <div class="cele-bg"></div>
       <div class="cele-box">
@@ -842,12 +854,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.56"></script>
-<script src="/player.js?v=8.14.56"></script>
-<script src="/light.js?v=8.14.56"></script>
-<script src="/copycat.js?v=8.14.56"></script>
-<script src="/scoring.js?v=8.14.56"></script>
-<script src="/app.js?v=8.14.56"></script>
-<script src="/sync.js?v=8.14.56"></script>
+<script src="/util.js?v=8.14.57"></script>
+<script src="/player.js?v=8.14.57"></script>
+<script src="/light.js?v=8.14.57"></script>
+<script src="/copycat.js?v=8.14.57"></script>
+<script src="/scoring.js?v=8.14.57"></script>
+<script src="/app.js?v=8.14.57"></script>
+<script src="/sync.js?v=8.14.57"></script>
 </body>
 </html>

@@ -2259,7 +2259,7 @@ function bind() {
   bindStudyTimer();
   bindScrub();
   $$("#sheet-test [data-mode]").forEach((b) => {
-    b.onclick = () => beginTest(b.dataset.mode);
+    b.onclick = () => openTestStartPop(b.dataset.mode);
   });
   const bNext = $("#vf-next");
   if (bNext) bNext.onclick = () => tqNext();
@@ -2399,6 +2399,8 @@ function bind() {
       if (ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
       const ag = $("#auth-gate");
       if ((ag && !ag.hidden) || document.querySelector(".sheet-wrap:not([hidden])")) return;
+      const tp = document.getElementById("test-pop");
+      if (tp && !tp.hidden) { e.preventDefault(); const okb = document.getElementById("tpop-ok"); if (okb) okb.click(); return; }
       if ($("#s-verify").classList.contains("is-active")) {
         if (inField && !e.target.disabled) return;
         if (TQ.on && TQ.phase === "check") { e.preventDefault(); tqNext(); return; }
@@ -2436,9 +2438,9 @@ function bind() {
 
 const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-settings"];
 function hasOpenOverlay() {
-  const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele");
+  const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"), tp = document.getElementById("test-pop");
   return (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)
-    || !!document.querySelector(".sheet-wrap:not([hidden])");
+    || (tp && !tp.hidden) || !!document.querySelector(".sheet-wrap:not([hidden])");
 }
 function switchMainTab(id, back) {
   const next = $("#" + id);
@@ -2535,9 +2537,150 @@ window.attachAddAudio = attachAddAudio;
 
 
 /* ================= v8.4 · 3단계 테스트 ================= */
-const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false, warnTimer: 0 };
+const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false, warnTimer: 0, timer: 0, endAt: 0, timedOut: false };
 const TQ_NAME = { beginner: "초급 테스트", inter: "중급 테스트", recall: "고급 테스트" };
+const TQ_LIMIT_MIN = { beginner: 5, inter: 10, recall: 15 };
 const TQ_PASS = 80;
+
+function fmtTimer(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function stopTestTimer() {
+  if (TQ.timer) { clearInterval(TQ.timer); TQ.timer = 0; }
+  const prog = document.getElementById("vf-prog");
+  if (prog) prog.classList.remove("low");
+}
+
+function openTestStartPop(mode) {
+  const sh = $("#sheet-test");
+  if (sh) sh.hidden = true;
+  const pop = document.getElementById("test-pop");
+  if (!pop) return beginTest(mode);
+  const msg = document.getElementById("tpop-msg");
+  const lim = document.getElementById("tpop-limit");
+  const cancel = document.getElementById("tpop-cancel");
+  const ok = document.getElementById("tpop-ok");
+  const acts = document.getElementById("tpop-acts");
+  const bg = document.getElementById("tpop-bg");
+  const mins = TQ_LIMIT_MIN[mode] || 5;
+  pop.dataset.kind = "start";
+  if (msg) msg.innerHTML = '평가 중 화면을 이동하시면 취소될 수 있습니다.<br />평가를 원하시면 <b>[평가 시작]</b>을 눌러주세요.';
+  if (lim) { lim.hidden = false; lim.textContent = `제한 시간 : ${mins}분`; }
+  if (acts) acts.classList.remove("single");
+  if (cancel) { cancel.hidden = false; cancel.onclick = () => { pop.hidden = true; }; }
+  if (bg) bg.onclick = () => { pop.hidden = true; };
+  if (ok) { ok.textContent = "평가 시작"; ok.onclick = () => { pop.hidden = true; beginTest(mode); }; }
+  pop.hidden = false;
+}
+
+function openTestTimeoutPop(onConfirm) {
+  const pop = document.getElementById("test-pop");
+  if (!pop) return onConfirm();
+  const msg = document.getElementById("tpop-msg");
+  const lim = document.getElementById("tpop-limit");
+  const cancel = document.getElementById("tpop-cancel");
+  const ok = document.getElementById("tpop-ok");
+  const acts = document.getElementById("tpop-acts");
+  const bg = document.getElementById("tpop-bg");
+  pop.dataset.kind = "timeout";
+  if (msg) msg.textContent = "제한시간이 종료되었습니다.";
+  if (lim) lim.hidden = true;
+  if (acts) acts.classList.add("single");
+  if (cancel) cancel.hidden = true;
+  if (bg) bg.onclick = null;
+  if (ok) { ok.textContent = "확인"; ok.onclick = () => { pop.hidden = true; onConfirm(); }; }
+  pop.hidden = false;
+}
+
+function finishOnTimeout() {
+  if (!S.cur || !S.cur.segs) return;
+  if (TQ.on) {
+    if (TQ.phase === "q" && TQ.item) {
+      const body = $("#vf-body");
+      const seg = S.cur.segs[TQ.idx] || {};
+      let ok = true;
+      const blankRes = {};
+      if (TQ.mode === "beginner") {
+        TQ.item.blanks.forEach((j) => {
+          const a = TQ.item.ans[j];
+          const hit = !!(a && tqNorm(a.w) === tqNorm(TQ.item.toks[j]));
+          blankRes[j] = { ok: hit, typed: a ? a.w : "" };
+          if (!hit) ok = false;
+        });
+      } else {
+        TQ.item.blanks.forEach((j) => {
+          const el = body && body.querySelector(`.tq-bl[data-b="${j}"]`);
+          const v = ((el && el.value) || TQ.item.vals[j] || "").trim();
+          const hit = !!v && tqNorm(v) === tqNorm(TQ.item.toks[j]);
+          blankRes[j] = { ok: hit, typed: v };
+          if (!hit) ok = false;
+        });
+      }
+      TQ.res.push({
+        i: TQ.idx,
+        ok,
+        ko: seg.ko || "",
+        en: seg.en || seg.text || "",
+        toks: TQ.item.toks.slice(),
+        blankRes,
+      });
+    }
+    const segs = S.cur.segs || [];
+    for (let k = TQ.res.length; k < TQ.n; k++) {
+      const seg = segs[k] || {};
+      const it = tqBuild(TQ.mode, k);
+      const blankRes = {};
+      it.blanks.forEach((j) => { blankRes[j] = { ok: false, typed: "" }; });
+      TQ.res.push({
+        i: k,
+        ok: false,
+        ko: seg.ko || "",
+        en: seg.en || seg.text || "",
+        toks: it.toks.slice(),
+        blankRes,
+      });
+    }
+    tqResult();
+    return;
+  }
+  $$("#vf-body .vf-in").forEach((el) => { VF.typed[el.dataset.i] = el.value; });
+  submitVerify();
+}
+
+function onTestTimeout() {
+  if (TQ.timedOut) return;
+  const scr = document.getElementById("s-verify");
+  if (!scr || !scr.classList.contains("is-active")) { stopTestTimer(); return; }
+  if (TQ.phase === "done" || VF.stage === "done") { stopTestTimer(); return; }
+  TQ.timedOut = true;
+  stopTestTimer();
+  const prog = document.getElementById("vf-prog");
+  if (prog) { prog.textContent = "00:00"; prog.classList.add("low"); }
+  $$("#vf-body input, #vf-body textarea, #vf-body button, #vf-foot button, #vf-feed button").forEach((el) => {
+    el.disabled = true;
+  });
+  openTestTimeoutPop(() => finishOnTimeout());
+}
+
+function startTestTimer(mode) {
+  stopTestTimer();
+  TQ.timedOut = false;
+  const totalSec = (TQ_LIMIT_MIN[mode] || 5) * 60;
+  TQ.endAt = Date.now() + totalSec * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((TQ.endAt - Date.now()) / 1000));
+    const prog = document.getElementById("vf-prog");
+    if (prog) {
+      prog.textContent = fmtTimer(left);
+      prog.classList.toggle("low", left <= 60);
+    }
+    if (left <= 0) onTestTimeout();
+  };
+  tick();
+  TQ.timer = setInterval(tick, 250);
+}
 
 function tqNorm(w) {
   let s = String(w || "").toLowerCase()
@@ -2666,9 +2809,10 @@ function beginTest(mode) {
   $("#vf-title").textContent = TQ_NAME[mode];
   $("#vf-foot").hidden = false;
   const g0 = $("#vfgauge"); if (g0) g0.hidden = false;
+  startTestTimer(mode);
   if (!TQ.on) {
     $("#tq-bar").style.width = "0%";
-    $("#vf-prog").textContent = "";
+    const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = "";
     if (g0) g0.hidden = true;
     renderRecall();
   } else {
@@ -2738,7 +2882,7 @@ function renderTq() {
   const sub = $("#vf-submit");
   if (sub) { sub.disabled = false; sub.textContent = "확인"; sub.onclick = tqCheck; }
   $("#vf-title").textContent = TQ_NAME[TQ.mode];
-  $("#vf-prog").textContent = `${TQ.idx + 1}/${TQ.n}`;
+  const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = `${TQ.idx + 1}/${TQ.n}`;
   $("#tq-bar").style.width = (TQ.idx / TQ.n) * 100 + "%";
   const gg = $("#vfgauge"); if (gg) gg.hidden = TQ.mode === "recall";
   body.innerHTML = TQ.mode === "beginner" ? tqBeginnerHtml(seg, TQ.item) : tqInterHtml(seg, TQ.item);
@@ -2882,7 +3026,7 @@ function tqCheck() {
     });
   }
   $("#tq-bar").style.width = ((TQ.idx + 1) / TQ.n) * 100 + "%";
-  $("#vf-prog").textContent = `${TQ.idx + 1}/${TQ.n}`;
+  const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = `${TQ.idx + 1}/${TQ.n}`;
   showTqFeed(ok, seg);
 }
 
@@ -2933,6 +3077,7 @@ function tqResLineHtml(r) {
 }
 
 async function tqResult() {
+  stopTestTimer();
   tqClearWarn();
   const okN = TQ.res.filter((r) => r.ok).length;
   const n = TQ.n || 1;
@@ -2943,6 +3088,7 @@ async function tqResult() {
   $("#vf-foot").hidden = true;
   $("#vf-feed").hidden = true;
   $("#vf-prog").textContent = "";
+  const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = "";
   const gz = $("#vfgauge"); if (gz) gz.hidden = true;
   $("#vf-title").textContent = TQ_NAME[TQ.mode];
   $("#vf-body").innerHTML = `
@@ -2965,7 +3111,7 @@ async function tqResult() {
       <button type="button" class="btn primary" id="tr-again">다시 풀기</button>
       <button type="button" class="btn ghost" id="tr-close">닫기</button>
     </div>`;
-  const again = $("#tr-again"); if (again) again.onclick = () => beginTest(TQ.mode);
+  const again = $("#tr-again"); if (again) again.onclick = () => openTestStartPop(TQ.mode);
   const out = $("#tr-close"); if (out) out.onclick = () => exitVerify(false);
   $("#vf-body").scrollTop = 0;
 
@@ -3427,14 +3573,7 @@ stopAudioBar = function () {
     const abox = $("#ad-audio-box");
     if (abox) abox.hidden = !S.admin;
     const bsb = $("#btn-scr-back");
-  if (bsb) bsb.onclick = () => show("s-list");
-  const bsc = $("#btn-script");
-    if (bsc) bsc.onclick = () => {
-      try { openScriptSheet(); } catch (e) {
-        console.error("[langclip] openScriptSheet failed", e);
-        toast("대본을 열지 못했습니다: " + e.message, 3200);
-      }
-    };
+    if (bsb) bsb.onclick = () => show("s-list");
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else setTimeout(wire, 40);
@@ -3452,6 +3591,16 @@ stopAudioBar = function () {
     if (cele && !cele.hidden) { cele.hidden = true; return true; }
     const wp = $("#word-pop");
     if (wp && !wp.hidden) { closeWord(); return true; }
+    const tp = document.getElementById("test-pop");
+    if (tp && !tp.hidden) {
+      if (tp.dataset.kind === "timeout") {
+        const okb = document.getElementById("tpop-ok");
+        if (okb) okb.click();
+      } else {
+        tp.hidden = true;
+      }
+      return true;
+    }
     const sheet = document.querySelector(".sheet-wrap:not([hidden])");
     if (sheet) { sheet.hidden = true; return true; }
     if (typeof SH !== "undefined" && SH.phase && SH.phase !== "idle") {
@@ -3460,7 +3609,8 @@ stopAudioBar = function () {
     }
     const act = document.querySelector(".screen.is-active");
     if (!act || act.id === "s-home") return false;
-    if (act.id === "s-verify" || act.id === "s-result" || act.id === "s-script") {
+    if (act.id === "s-verify") { exitVerify(true); return true; }
+    if (act.id === "s-result" || act.id === "s-script") {
       show(S.cur ? "s-play" : "s-home");
       return true;
     }
