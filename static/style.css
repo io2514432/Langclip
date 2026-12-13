@@ -2589,6 +2589,7 @@ body{
 #s-result #btn-result-close:active{background:#E8EDF2;opacity:1}
 
 /* ================= v8.14.52 · 탭 스와이프 · 사전 시트 정리 ================= */
+.screens{touch-action:pan-y}
 .screen.from-left{transform:translateX(-12px)}
 .screen.from-left.is-active,.screen.is-active{transform:none}
 .word-ko{margin:0 0 10px;padding:2px 0;font-size:15px;font-weight:750;color:var(--ink)}

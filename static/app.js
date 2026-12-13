@@ -2335,8 +2335,22 @@ function bindMainTabSwipe() {
   if (!host || host._tabSwipe) return;
   host._tabSwipe = true;
   let st = null;
-  host.addEventListener("touchstart", (e) => {
-    if (!e.touches || e.touches.length !== 1) { st = null; return; }
+  let lastSwipeAt = 0;
+  const finish = (x, y) => {
+    const s0 = st; st = null;
+    if (!s0) return;
+    const dx = x - s0.x;
+    const dy = y - s0.y;
+    const ms = Date.now() - s0.ms;
+    if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.25 || ms > 900) return;
+    const nextIdx = dx < 0 ? s0.idx + 1 : s0.idx - 1;
+    if (nextIdx < 0 || nextIdx >= MAIN_TABS.length) return;
+    lastSwipeAt = Date.now();
+    switchMainTab(MAIN_TABS[nextIdx], dx > 0);
+  };
+  host.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) { st = null; return; }
+    if (!e.isPrimary) { st = null; return; }
     const act = document.querySelector(".screen.is-active");
     if (!act) { st = null; return; }
     const idx = MAIN_TABS.indexOf(act.id);
@@ -2346,21 +2360,28 @@ function bindMainTabSwipe() {
       st = null; return;
     }
     const t = e.target;
-    if (t && t.closest && t.closest("input,textarea,select")) { st = null; return; }
-    st = { x: e.touches[0].clientX, y: e.touches[0].clientY, ms: Date.now(), idx };
-  }, { passive: true });
-  host.addEventListener("touchcancel", () => { st = null; }, { passive: true });
-  host.addEventListener("touchend", (e) => {
-    const s0 = st; st = null;
-    if (!s0 || !e.changedTouches || !e.changedTouches.length) return;
-    const dx = e.changedTouches[0].clientX - s0.x;
-    const dy = e.changedTouches[0].clientY - s0.y;
-    const ms = Date.now() - s0.ms;
-    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5 || ms > 650) return;
-    const nextIdx = dx < 0 ? s0.idx + 1 : s0.idx - 1;
-    if (nextIdx < 0 || nextIdx >= MAIN_TABS.length) return;
-    switchMainTab(MAIN_TABS[nextIdx], dx > 0);
-  }, { passive: true });
+    if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) { st = null; return; }
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, ms: Date.now(), idx };
+  });
+  host.addEventListener("pointermove", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    st.lx = e.clientX;
+    st.ly = e.clientY;
+  });
+  host.addEventListener("pointerup", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    finish(e.clientX, e.clientY);
+  });
+  host.addEventListener("pointercancel", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    finish(e.lx, e.ly);
+  });
+  host.addEventListener("click", (e) => {
+    if (Date.now() - lastSwipeAt < 320) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
 }
 
 /* ================= 추가 화면: 원본 음성 ================= */
