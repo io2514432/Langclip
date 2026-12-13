@@ -770,7 +770,7 @@ function goHome() {
 }
 
 function exitVerify(ask) {
-  if (TQ.phase === "done") ask = false;        // 결과 화면에서는 확인창 없이 닫기
+  if (TQ.phase === "done" || VF.stage === "done") ask = false; // 결과 화면에서는 확인창 없이 닫기
   const segs = (S.cur && S.cur.segs) || [];
   const done = TQ.on ? TQ.res.length : segs.filter((s, i) => String(VF.typed[i] || "").trim()).length;
   if (ask && done > 0) {
@@ -794,12 +794,12 @@ function renderVerify() {
 
 /* 2단계: 백지 테스트 */
 function renderRecall() {
+  const w = $("#tq-warn"); if (w) w.classList.remove("show");
   const segs = S.cur.segs;
   $("#vf-body").innerHTML = `
-    <p class="test-desc"><b>${PASS_SCORE}점 이상 통과</b> · 한국어를 보고 영어로 옮겨 적으세요</p>
     ${segs.map((s, i) => `
       <div class="vf-row" data-i="${i}">
-        <div class="vf-ko"><b>${i + 1}</b><span>${esc(s.ko || "(한국어 없음 · 영어만)")}</span></div>
+        <div class="vf-ko"><b>${i + 1}</b><span>${esc(s.ko || "(해석 없음)")}</span></div>
         <textarea class="vf-in" data-i="${i}" rows="1" spellcheck="false" autocapitalize="off"
           placeholder="${s.ko ? "" : esc((s.en || "").slice(0, 1)) + "…"}"></textarea>
       </div>`).join("")}
@@ -887,16 +887,12 @@ function rowLines(x) {
   return { mine, ans };
 }
 
-function lineHtml(tokens, side) {
-  if (!tokens || !tokens.length) return `<span class="vr-none">작성하지 않음</span>`;
+function recallLineHtml(tokens) {
+  if (!tokens || !tokens.length) return "";
   return tokens.map(([k, w]) => {
-    const e = esc(w);
-    if (side === "mine") {
-      const bad = (k === "wrong" || k === "extra") ? " tk-bad" : "";
-      return `<span class="tk${bad}">${e}</span>`;
-    }
-    const hi = (k === "ok") ? "" : " tk-hi";
-    return `<span class="tk${hi}">${e}</span>`;
+    const sp = typeof tqSplitTok === "function" ? tqSplitTok(w) : { pre: "", core: w, post: "" };
+    const cls = k === "ok" ? "ok" : "no";
+    return `${esc(sp.pre)}<span class="tr-w ${cls}">${esc(sp.core)}</span>${esc(sp.post)}`;
   }).join(" ");
 }
 
@@ -905,31 +901,34 @@ function renderVerifyResult() {
   const rc = (r.stages || {}).recall || {};
   const rows = rc.rows || [];
   const score = Math.round(r.score || 0);
+  const segs = (S.cur && S.cur.segs) || [];
   $("#vf-body").innerHTML = `
-    <div class="vr-hero ${r.passed ? "ok" : "no"}">
-      <div class="vr-num">${score}<small>점</small></div>
-      <div class="vr-txt">
-        <b>${r.passed ? "통과했습니다" : "다시 도전해보세요"}</b>
-        <em>${r.passed ? "모든 문장을 확인하세요" : `${rc.need || 80}점 이상이면 통과입니다`}</em>
+    <div class="result-top tr-top">
+      <div class="ring" style="--p:${Math.max(0, Math.min(100, score))}">
+        <div class="ring-in"><b>${score}</b><small>점</small></div>
       </div>
+      <div class="tr-cut">통과 기준 ${rc.need || PASS_SCORE}점</div>
     </div>
-    <div class="vr-segs">
-      ${rows.map((row) => { const x = row, ln = rowLines(row); return `
-        <div class="vr-seg${x.lost ? "" : " done"}">
-          <div class="vr-top">
-            <span class="vr-i">${x.i + 1}</span>
-            ${x.lost ? `<span class="vr-lost">-${x.lost}</span>` : ""}
-            <button class="vr-spk" data-i="${x.i}" aria-label="발음 듣기">
-              <svg class="ic"><use href="#i-sound"/></svg>
-            </button>
-          </div>
-          <p class="vr-mine">${lineHtml(ln.mine.length ? ln.mine : ln.ans, "mine")}</p>
-          ${x.lost ? `<p class="vr-ans"><span class="vr-lab">정답</span>${lineHtml(ln.ans, "ans")}</p>` : ""}
-        </div>`; }).join("")}
+    <div class="tq-lines">
+      ${rows.map((row) => {
+        const x = row, ln = rowLines(row);
+        const ko = (segs[x.i] && segs[x.i].ko) || "";
+        return `
+        <div class="tq-line">
+          <span class="tq-mark${x.lost ? " no" : ""}">${x.lost ? "!" : "\u2713"}</span>
+          <span class="tq-line-b">
+            ${ko ? `<span>${esc(ko)}</span>` : ""}
+            <div class="tq-line-en">${recallLineHtml(ln.ans)}</div>
+          </span>
+          <button type="button" class="vr-spk" data-i="${x.i}" aria-label="발음 듣기">
+            <svg class="ic"><use href="#i-sound"/></svg>
+          </button>
+        </div>`;
+      }).join("")}
     </div>
-    <div class="actions">
-      <button class="btn primary" id="vf-again">다시 테스트</button>
-      <button class="btn ghost" id="vf-close">학습으로 돌아가기</button>
+    <div class="tr-acts">
+      <button type="button" class="btn primary" id="tr-again">다시 풀기</button>
+      <button type="button" class="btn ghost" id="tr-close">닫기</button>
     </div>`;
   const foot = $("#vf-foot");
   if (foot) foot.hidden = true;
@@ -942,8 +941,9 @@ function renderVerifyResult() {
     if (S.cur) S.cur.complete = true;
     tqCelebrate(score, okN, rows.length, bb || score);
   }, 340);
-  $("#vf-again").onclick = () => { clearInterval(window.__vrStop); startVerify(); };
-  $("#vf-close").onclick = () => { clearInterval(window.__vrStop); exitVerify(false); };
+  $("#tr-again").onclick = () => { clearInterval(window.__vrStop); beginTest("recall"); };
+  $("#tr-close").onclick = () => { clearInterval(window.__vrStop); exitVerify(false); };
+  $("#vf-body").scrollTop = 0;
 }
 
 

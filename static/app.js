@@ -84,25 +84,20 @@ function renderSettings() {
     if (S.account && S.account.id) {
       ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
         <div class="set-group">
-          <div class="set-row">
+          <div class="set-row set-acct-row">
             <span class="set-n">${esc(S.account.id)}</span>
-            <span class="set-acct-pill">사용 중</span>
+            <button type="button" class="set-acct-act danger" id="btn-logout">로그아웃</button>
           </div>
-          <button class="set-row danger" id="btn-logout">
-            <span class="set-n">로그아웃</span>
-          </button>
         </div>`;
       const lo = $("#btn-logout");
       if (lo) lo.onclick = logoutAccount;
     } else {
       ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
         <div class="set-group">
-          <div class="set-row">
+          <div class="set-row set-acct-row">
             <span class="set-n">${S.admin ? "관리자" : "로그인 필요"}</span>
+            <button type="button" class="set-acct-act" id="btn-acct-login">로그인</button>
           </div>
-          <button class="set-row" id="btn-acct-login">
-            <span class="set-n">로그인</span>
-          </button>
         </div>`;
       const li = $("#btn-acct-login");
       if (li) li.onclick = () => showAuthGate(true);
@@ -561,7 +556,7 @@ function akCloze(c, open) {
   const parts = String(c.cloze || "").split("____");
   const cap = open
     ? `<span class="ak-ans">${esc(c.answer || "")}</span>`
-    : `<button class="ak-blank" id="ak-blank">?</button>`;
+    : `<button type="button" class="ak-blank" id="ak-blank" aria-label="빈칸">&nbsp;</button>`;
   let out = esc(parts[0] || "");
   for (let i = 1; i < parts.length; i++) out += cap + esc(parts[i] || "");
   return out;
@@ -587,12 +582,14 @@ function akRender() {
     <div class="ak-hintbox" id="ak-hintbox" hidden></div>`;
   card.innerHTML = isSent
     ? `${meta}
-      <div class="ak-ko prompt">${esc(c.ko || c.meaning || "이 문장을 영어로 말해보세요")}</div>
+      <div class="ak-ko prompt">${esc(c.ko || c.meaning || (v && v.lang === "es" ? "이 문장을 스페인어로 말해보세요" : "이 문장을 영어로 말해보세요"))}</div>
       ${hintBtn}`
     : `${meta}
       <div class="ak-ko">${esc(c.ko || "")}</div>
       <div class="ak-en">${akCloze(c, false)}</div>
       ${hintBtn}`;
+  const bk = $("#ak-blank");
+  if (bk) bk.onclick = () => akFlip();
   const h = $("#ak-hint");
   if (h) h.onclick = (e) => {
     e.stopPropagation();
@@ -2254,11 +2251,32 @@ function bind() {
   $("#w-book").onclick = toggleWordBook;
 
   document.addEventListener("keydown", (e) => {
+    const isSpace = e.key === " " || e.code === "Space";
+    if (isSpace && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const sy = $("#s-sync");
+      if (sy && sy.classList.contains("is-active")) return;
+      const tc = $("#tcele");
+      if (tc && !tc.hidden) { e.preventDefault(); $("#tcele-cta").click(); return; }
+      const ce = $("#cele");
+      if (ce && !ce.hidden) { e.preventDefault(); $("#cele-cta").click(); return; }
+      const ob = $("#ob");
+      if (ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
+      const ag = $("#auth-gate");
+      if ((ag && !ag.hidden) || $(".sheet-wrap:not([hidden])")) return;
+      if ($("#s-verify").classList.contains("is-active")) {
+        if (e.target && e.target.matches && e.target.matches("input,textarea,[contenteditable]") && !e.target.disabled) return;
+        if (TQ.on && TQ.phase === "check") { e.preventDefault(); tqNext(); return; }
+        if (TQ.on && TQ.phase === "q") { e.preventDefault(); tqCheck(); return; }
+      }
+      if ($("#s-study").classList.contains("is-active")) {
+        if (!AK.flip) { e.preventDefault(); akFlip(); return; }
+      }
+    }
     if (!$("#s-play").classList.contains("is-active")) return;
-    if (e.target.matches("input,textarea")) return;
+    if (e.target && e.target.matches && e.target.matches("input,textarea")) return;
     if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
     if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
-    if (e.key === " ") { e.preventDefault(); togglePlay(); }
+    if (isSpace) { e.preventDefault(); togglePlay(); }
   });
 }
 
@@ -2293,8 +2311,8 @@ window.attachAddAudio = attachAddAudio;
 
 
 /* ================= v8.4 · 3단계 테스트 ================= */
-const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false };
-const TQ_NAME = { beginner: "초급 · 어절 블록", inter: "중급 · 빈칸 채우기", recall: "고급 · 백지 테스트" };
+const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false, warnTimer: 0 };
+const TQ_NAME = { beginner: "초급 테스트", inter: "중급 테스트", recall: "고급 테스트" };
 const TQ_PASS = 80;
 
 function tqNorm(w) {
@@ -2308,6 +2326,20 @@ function tqNorm(w) {
 function tqTokens(s) {
   const raw = String((s && (s.en || s.text)) || "").trim();
   return raw ? raw.split(/\s+/).filter(Boolean) : [];
+}
+function tqSplitTok(raw) {
+  const s = String(raw || "");
+  const m = s.match(/^([.,!?;:"'\u2018\u2019\u201c\u201d\u00bf\u00a1()\[\]\u00ab\u00bb\u2014\-]*)(.*?)([.,!?;:"'\u2018\u2019\u201c\u201d\u00bf\u00a1()\[\]\u00ab\u00bb\u2014\u2026\-]*)$/);
+  if (!m || !m[2]) return { pre: "", core: s, post: "" };
+  return { pre: m[1], core: m[2], post: m[3] };
+}
+function tqCapFirst(w) {
+  const s = String(w || "");
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
+function tqIsSentenceStart(toks, j) {
+  if (j === 0) return true;
+  return j > 0 && /[.!?]["'\u201d\u2019)\]]*$/.test(String(toks[j - 1] || ""));
 }
 function tqShuffle(a) {
   const x = a.slice();
@@ -2367,18 +2399,20 @@ function tqBuild(mode, i) {
     const used = new Set(blanks.map((j) => tqNorm(toks[j])));
     const pool = [];
     toks.forEach((t, j) => {
-      const x = tqNorm(t);
-      if (!bset.has(j) && x.length > 1 && !used.has(x)) { used.add(x); pool.push(t); }
+      const core = tqSplitTok(t).core;
+      const x = tqNorm(core);
+      if (!bset.has(j) && x.length > 1 && !used.has(x)) { used.add(x); pool.push(core.toLowerCase()); }
     });
     S.cur.segs.forEach((x, kk) => {
       if (kk === i) return;
       tqTokens(x).forEach((t) => {
-        const v = tqNorm(t);
-        if (v && v.length > 1 && !used.has(v)) { used.add(v); pool.push(t); }
+        const core = tqSplitTok(t).core;
+        const v = tqNorm(core);
+        if (v && v.length > 1 && !used.has(v)) { used.add(v); pool.push(core.toLowerCase()); }
       });
     });
     const nEx = Math.min(2, Math.max(1, 3 - Math.floor(blanks.length / 2)));
-    const bank = blanks.map((j) => toks[j])
+    const bank = blanks.map((j) => tqSplitTok(toks[j]).core.toLowerCase())
       .concat(tqShuffle(pool).slice(0, nEx))
       .map((w, idx) => ({ id: "b" + idx, w, used: false }));
     return { toks, key, blanks, bank: tqShuffle(bank), ans: {} };
@@ -2395,6 +2429,7 @@ function beginTest(mode) {
   TQ.mode = mode; TQ.idx = 0; TQ.phase = "q"; TQ.res = [];
   TQ.n = S.cur.segs.length; TQ.revealed = false;
   TQ.item = TQ.on ? tqBuild(mode, 0) : null;
+  tqClearWarn();
   const vbD = $(".vbottom"); if (vbD) vbD.classList.remove("done");
   S.doneShown = false;
   VF.on = false; VF.stage = "recall"; VF.typed = {}; VF.n = TQ.n;
@@ -2421,15 +2456,16 @@ function tqBeginnerHtml(seg, it) {
   const bset = new Set(it.blanks);
   const parts = it.toks.map((t, j) => {
     if (!bset.has(j)) return `<span>${esc(t)}</span>`;
+    const sp = tqSplitTok(t);
     const w = it.ans[j];
-    const a = tqNorm(t);
+    const disp = w ? (tqIsSentenceStart(it.toks, j) ? tqCapFirst(w.w) : w.w) : "";
+    const a = tqNorm(sp.core);
     const wid = Math.min(14, Math.max(3, a.length)) * 0.62 + 1.5;
-    return `<button class="tq-blnk${w ? " on" : ""}" data-a="${j}" style="width:${wid}em">${w ? esc(w.w) : ""}</button>`;
+    return `<span class="tq-bw">${sp.pre ? `<span class="tq-p">${esc(sp.pre)}</span>` : ""}<button type="button" class="tq-blnk${w ? " on" : ""}" data-a="${j}" style="width:${wid}em">${esc(disp)}</button>${sp.post ? `<span class="tq-p">${esc(sp.post)}</span>` : ""}</span>`;
   }).join(" ");
   const bank = it.bank.map((b) => b.used
     ? `<span class="tq-tile gone">${esc(b.w)}</span>`
     : `<button class="tq-tile" data-t="${b.id}">${esc(b.w)}</button>`).join("");
-  const done = Object.keys(it.ans).length;
   return `<div class="tq-ko">${esc(seg.ko || "빈칸에 들어갈 단어를 고르세요")}</div>
     <div class="tq-en" id="tq-en">${parts}</div>
     <div class="tq-bank" id="tq-bank">${bank}</div>`;
@@ -2439,19 +2475,37 @@ function tqInterHtml(seg, it) {
   const bset = new Set(it.blanks);
   const parts = it.toks.map((t, j) => {
     if (!bset.has(j)) return `<span>${esc(t)}</span>`;
-    const a = tqNorm(t);
+    const sp = tqSplitTok(t);
+    const a = tqNorm(sp.core);
     const w = Math.min(14, Math.max(3, a.length)) * 0.62 + 1.7;
-    const h = it.hinted[j] ? esc(t.slice(0, 1)) + "___".slice(0, Math.max(0, 3)) : "";
-    const ph = it.hinted[j] ? esc(t.slice(0, 1)) + "_".repeat(Math.max(1, Math.min(12, a.length - 1))) : "";
-    return `<input class="tq-bl" data-b="${j}" style="width:${w}em" placeholder="${ph}"
-      autocapitalize="off" autocomplete="off" spellcheck="false">`;
+    const ph = it.hinted[j] ? esc(sp.core.slice(0, 1)) + "_".repeat(Math.max(1, Math.min(12, a.length - 1))) : "";
+    return `<span class="tq-bw">${sp.pre ? `<span class="tq-p">${esc(sp.pre)}</span>` : ""}<input class="tq-bl" data-b="${j}" style="width:${w}em" placeholder="${ph}" autocapitalize="off" autocomplete="off" spellcheck="false">${sp.post ? `<span class="tq-p">${esc(sp.post)}</span>` : ""}</span>`;
   }).join(" ");
   return `<div class="tq-ko">${esc(seg.ko || "빈칸을 채우세요")}</div>
     <div class="tq-en" id="tq-en">${parts}</div>
     <div class="tq-tools"><button class="tq-tool" id="tq-hint">힌트 보기</button></div>`;
 }
 
+function tqClearWarn() {
+  if (TQ.warnTimer) { clearTimeout(TQ.warnTimer); TQ.warnTimer = 0; }
+  const w = $("#tq-warn");
+  if (w) w.classList.remove("show");
+}
+
+function tqShowWarn(msg) {
+  const w = $("#tq-warn");
+  if (!w) return;
+  w.textContent = msg || "빈칸을 모두 채워주세요";
+  w.classList.add("show");
+  if (TQ.warnTimer) clearTimeout(TQ.warnTimer);
+  TQ.warnTimer = setTimeout(() => {
+    if (w) w.classList.remove("show");
+    TQ.warnTimer = 0;
+  }, 2200);
+}
+
 function renderTq() {
+  tqClearWarn();
   const seg = S.cur.segs[TQ.idx] || {};
   const body = $("#vf-body");
   const feed = $("#vf-feed");
@@ -2501,8 +2555,24 @@ function tqBindBody() {
   }
   body.querySelectorAll(".tq-bl").forEach((el) => {
     el.value = TQ.item.vals[el.dataset.b] || "";
-    el.oninput = () => { TQ.item.vals[el.dataset.b] = el.value; };
-    el.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); tqCheck(); } };
+    el.oninput = () => {
+      TQ.item.vals[el.dataset.b] = el.value;
+      if (el.value.trim()) el.classList.remove("req");
+      tqClearWarn();
+    };
+    el.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); tqCheck(); return; }
+      if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        TQ.item.vals[el.dataset.b] = el.value;
+        const inputs = Array.from(body.querySelectorAll(".tq-bl"));
+        const curIdx = inputs.indexOf(el);
+        const nextEmpty = inputs.slice(curIdx + 1).find((x) => !x.value.trim())
+          || inputs.find((x) => !x.value.trim());
+        if (nextEmpty) nextEmpty.focus();
+        else tqCheck();
+      }
+    };
   });
   const h = $("#tq-hint");
   if (h) h.onclick = () => {
@@ -2520,22 +2590,59 @@ function tqBindBody() {
 function tqCheck() {
   if (!TQ.on || !TQ.item) return;   // 고급 화면에서 남은 핸들러가 불려도 무시
   if (!TQ.on || TQ.phase !== "q") return;
+  const body = $("#vf-body");
+  const empty = TQ.mode === "beginner"
+    ? TQ.item.blanks.filter((j) => !TQ.item.ans[j])
+    : TQ.item.blanks.filter((j) => {
+        const el = body && body.querySelector(`.tq-bl[data-b="${j}"]`);
+        const v = ((el && el.value) || TQ.item.vals[j] || "").trim();
+        return !v;
+      });
+  if (empty.length) {
+    if (body) {
+      body.querySelectorAll(".tq-blnk,.tq-bl").forEach((el) => el.classList.remove("req"));
+      empty.forEach((j) => {
+        const sel = TQ.mode === "beginner" ? `.tq-blnk[data-a="${j}"]` : `.tq-bl[data-b="${j}"]`;
+        const el = body.querySelector(sel);
+        if (el) el.classList.add("req");
+      });
+      if (TQ.mode !== "beginner") {
+        const first = body.querySelector(`.tq-bl[data-b="${empty[0]}"]`);
+        if (first) first.focus();
+      }
+    }
+    tqShowWarn("빈칸을 모두 채워주세요");
+    return;
+  }
+  tqClearWarn();
   const seg = S.cur.segs[TQ.idx] || {};
   let ok = true;
+  const blankRes = {};
   if (TQ.mode === "beginner") {
     TQ.item.blanks.forEach((j) => {
       const a = TQ.item.ans[j];
-      if (!a || tqNorm(a.w) !== tqNorm(TQ.item.toks[j])) ok = false;
+      const hit = !!(a && tqNorm(a.w) === tqNorm(TQ.item.toks[j]));
+      blankRes[j] = { ok: hit, typed: a ? a.w : "" };
+      if (!hit) ok = false;
     });
   } else {
     TQ.item.blanks.forEach((j) => {
-      const el = $("#vf-body").querySelector(`.tq-bl[data-b="${j}"]`);
+      const el = body && body.querySelector(`.tq-bl[data-b="${j}"]`);
       const v = (el && el.value) || TQ.item.vals[j] || "";
-      if (tqNorm(v) !== tqNorm(TQ.item.toks[j])) ok = false;
+      const hit = tqNorm(v) === tqNorm(TQ.item.toks[j]);
+      blankRes[j] = { ok: hit, typed: v.trim() };
+      if (!hit) ok = false;
     });
   }
   TQ.phase = "check";
-  TQ.res.push({ i: TQ.idx, ok, ko: seg.ko || "", en: seg.en || seg.text || "" });
+  TQ.res.push({
+    i: TQ.idx,
+    ok,
+    ko: seg.ko || "",
+    en: seg.en || seg.text || "",
+    toks: TQ.item.toks.slice(),
+    blankRes,
+  });
   if (TQ.mode === "inter") {
     $("#vf-body").querySelectorAll(".tq-bl").forEach((el) => {
       el.disabled = true;
@@ -2569,9 +2676,13 @@ function showTqFeed(ok, seg) {
     const it = TQ.item;
     if (!ok && it && it.toks && it.blanks) {
       const bset = new Set(it.blanks);
-      en = it.toks.map((t, j) => (bset.has(j) ? `<b class="ans">${esc(t)}</b>` : esc(t))).join(" ");
+      en = it.toks.map((t, j) => {
+        if (!bset.has(j)) return esc(t);
+        const sp = tqSplitTok(t);
+        return `${esc(sp.pre)}<b class="ans">${esc(sp.core)}</b>${esc(sp.post)}`;
+      }).join(" ");
     }
-    sx.innerHTML = ok ? esc(seg.ko || "") : `정답 · ${en}`;
+    sx.innerHTML = ok ? esc(seg.ko || "") : en;
   }
   if (next) {
     next.textContent = TQ.idx + 1 >= TQ.n ? "결과 보기" : "다음 문제";
@@ -2587,7 +2698,18 @@ function tqNext() {
   renderTq();
 }
 
+function tqResLineHtml(r) {
+  if (!r.toks || !r.toks.length || !r.blankRes) return esc(r.en || "");
+  return r.toks.map((t, j) => {
+    const b = r.blankRes[j];
+    if (!b) return esc(t);
+    const sp = tqSplitTok(t);
+    return `${esc(sp.pre)}<span class="tr-w ${b.ok ? "ok" : "no"}">${esc(sp.core)}</span>${esc(sp.post)}`;
+  }).join(" ");
+}
+
 async function tqResult() {
+  tqClearWarn();
   const okN = TQ.res.filter((r) => r.ok).length;
   const n = TQ.n || 1;
   const pct = Math.round((okN / n) * 100);
@@ -2599,28 +2721,28 @@ async function tqResult() {
   $("#vf-prog").textContent = "";
   const gz = $("#vfgauge"); if (gz) gz.hidden = true;
   $("#vf-title").textContent = TQ_NAME[TQ.mode];
-  const upTo = TQ.mode === "beginner" ? "inter" : TQ.mode === "inter" ? "recall" : "beginner";
-  const upLab = TQ.mode === "beginner" ? "중급으로 도전" : TQ.mode === "inter" ? "고급으로 도전" : "초급부터 다시";
   $("#vf-body").innerHTML = `
-    <div class="tq-hero ${pass ? "ok" : "no"}">
-      <div class="tq-score">${pct}<small>점</small></div>
-      <div class="tq-hero-tx">
-        <b>${pass ? "학습 완료" : "80점이 통과선이에요"}</b>
-        <em>${okN} / ${n} 문장 정답${pass && TQ.mode !== "recall" ? " · 다음 난이도로 넘어가 보세요" : ""}</em>
+    <div class="result-top tr-top">
+      <div class="ring" style="--p:${Math.max(0, Math.min(100, pct))}">
+        <div class="ring-in"><b>${pct}</b><small>점</small></div>
       </div>
+      <div class="tr-cut">통과 기준 ${TQ_PASS}점</div>
     </div>
     <div class="tq-lines">
       ${TQ.res.map((r) => `<div class="tq-line">
         <span class="tq-mark${r.ok ? "" : " no"}">${r.ok ? "\u2713" : "!"}</span>
-        <span class="tq-line-b"><span>${esc(r.ko || "")}</span><b>${esc(r.en || "")}</b></span>
+        <span class="tq-line-b">
+          <span>${esc(r.ko || "")}</span>
+          <div class="tq-line-en">${tqResLineHtml(r)}</div>
+        </span>
       </div>`).join("")}
     </div>
-    <div class="tq-acts">
-      ${pct >= 100 ? "" : '<button class="btn primary" id="tq-again">다시 풀기</button>'}
-      <button class="btn ghost" id="tq-out">닫기</button>
+    <div class="tr-acts">
+      <button type="button" class="btn primary" id="tr-again">다시 풀기</button>
+      <button type="button" class="btn ghost" id="tr-close">닫기</button>
     </div>`;
-  const again = $("#tq-again"); if (again) again.onclick = () => beginTest(TQ.mode);
-  const out = $("#tq-out"); if (out) out.onclick = () => goHome();
+  const again = $("#tr-again"); if (again) again.onclick = () => beginTest(TQ.mode);
+  const out = $("#tr-close"); if (out) out.onclick = () => exitVerify(false);
   $("#vf-body").scrollTop = 0;
 
   // 서버 기록 (초급·중급·고급 모두 암송 판정에 반영)
@@ -2648,7 +2770,7 @@ function tqCelebrate(pct, okN, n, best) {
   $("#tcele-num").textContent = pct;
   $("#tcele-t").textContent = "학습 완료";
   $("#tcele-ok").textContent = `${okN} / ${n}`;
-  $("#tcele-mode").textContent = TQ_NAME[TQ.mode].split(" · ")[0];
+  $("#tcele-mode").textContent = TQ_NAME[TQ.mode].split(" ")[0];
   $("#tcele-best").textContent = best ? best + "점" : pct + "점";
   box.hidden = false;
   $("#tcele-cta").onclick = () => { box.hidden = true; exitVerify(false); };
