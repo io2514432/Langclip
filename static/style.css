@@ -2648,3 +2648,34 @@ body{
 /* ================= v8.14.58 · 구문 일괄 입력 ================= */
 #ph-bulk,#sy-phrases,#ts-phrases{min-height:112px;line-height:1.55}
 #sheet-phrase .btn.primary{margin-top:4px}
+
+/* ================= v8.14.59 · 구문 버튼 · 랭킹 페이지 ================= */
+.ph-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;flex-shrink:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.ph-acts .btn{width:100%;height:48px;min-height:48px;margin:0;padding:0 14px;border-radius:13px;font-size:14.5px;font-weight:750;flex-shrink:0;background-image:none !important;box-shadow:none !important}
+.ph-acts .btn.primary{background-color:var(--brand,#0095F6);color:#fff;border:0}
+.ph-acts .btn.primary:active{background-color:#0082D9}
+.ph-acts .btn.ghost{background-color:#F2F4F6;color:#334155;border:1px solid #E2E8F0}
+.ph-acts .btn.ghost:active{background-color:#E8EDF2}
+
+#s-rank{background:#fff}
+.rk-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #EEF2F6;background:#fff;flex-shrink:0}
+.rk-tab{position:relative;height:46px;border:0;background:none;font-family:inherit;font-size:14px;font-weight:700;color:#94A3B8;cursor:pointer}
+.rk-tab.is-on{color:#0F172A;font-weight:800}
+.rk-tab.is-on::after{content:"";position:absolute;left:20%;right:20%;bottom:0;height:2.5px;border-radius:99px;background:var(--brand,#0095F6)}
+.rk-scroll{padding:10px 14px 16px}
+.rk-list{display:flex;flex-direction:column;gap:2px}
+.rk-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:12px;border:1.5px solid transparent}
+.rk-row.me{background:#FFFBEB;border-color:#FACC15}
+.rk-badge{flex:0 0 34px;display:flex;align-items:center;justify-content:center}
+.rk-crown{width:28px;height:22px;display:block}
+.rk-num{font-size:14px;font-weight:750;color:#64748B;font-variant-numeric:tabular-nums}
+.rk-id{flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:650;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-row.me .rk-id{font-weight:800}
+.rk-val{flex:0 0 auto;font-size:14px;font-weight:750;color:#475569;font-variant-numeric:tabular-nums}
+.rk-row.me .rk-val{color:#0F172A;font-weight:800}
+.rk-foot{margin:14px 4px 4px;text-align:right;font-size:11px;color:#94A3B8;font-variant-numeric:tabular-nums}
+.rk-empty{padding:48px 12px;text-align:center;font-size:13px;color:#94A3B8}
+.rk-me-bar{flex-shrink:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 26px;background:#fff;border-top:1px solid #E5E9EF;cursor:pointer}
+.rk-me-bar[hidden]{display:none}
+.rk-me-bar .rk-id{font-weight:800}
+.rk-me-bar .rk-val{color:#0F172A;font-weight:800}

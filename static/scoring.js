@@ -189,6 +189,7 @@ function closeWave(silent) {
   const skip = $("#wv-skip"); if (skip) skip.hidden = true;
   const vsub = $("#vsub"); if (vsub) vsub.classList.remove("hidden-sub");
   lockStage(false);
+  if (typeof applyPlayRate === "function" && S.rate) applyPlayRate(S.rate);
   if (active && !silent) pausePlayer();
 }
 
@@ -291,6 +292,7 @@ function onShadowBtn() {
 async function startShadow() {
   if (!S.cur || !S.seg) return;
   if (!S.player || !S.ready) return toast("플레이어 준비 중입니다");
+  try { if (typeof S.player.setPlaybackRate === "function") S.player.setPlaybackRate(1); } catch {}
 
   const seg = S.seg;
   const au = S.cur.audio;

@@ -12,7 +12,7 @@ const S = {
   langFilter: "all",
   videos: [], cur: null, idx: 0,
   player: null, ready: false,
-  sub: "both", repeat: false,
+  sub: "both", repeat: false, rate: 1,
   seg: null, tick: null,
   takeBlob: null, takeUrl: null,
   notes: { sentences: [], words: [] },
@@ -140,6 +140,7 @@ function show(id) {
   document.body.classList.toggle("study-focus", id === "s-study" || id === "s-deck");
   if (id === "s-script") setTimeout(loadScripts, 0);
   if (id === "s-notes") setTimeout(refreshReview, 0);
+  if (id === "s-rank") setTimeout(loadRanking, 0);
   if (id === "s-home") setTimeout(checkCelebrate, 260);
   if (id !== "s-play") closeWord();
   if (id === "s-play") stopAudioBar();
@@ -240,11 +241,17 @@ async function mountPlayer(videoId) {
           S.ready = true;
           killCaptions(S.player);
           setTimeout(() => S.player && killCaptions(S.player), 900);
+          if (S.rate && S.rate !== 1) applyPlayRate(S.rate);
           sizeVideo();
           resolve();
         },
         onStateChange: (e) => {
-          if (e.data === 1) killCaptions(S.player);
+          if (e.data === 1) {
+            killCaptions(S.player);
+            if (typeof SH !== "undefined" && SH.phase === "idle" && S.rate && S.rate !== 1) {
+              try { S.player.setPlaybackRate(S.rate); } catch {}
+            }
+          }
           // 쇼츠가 끝까지 재생되면 처음으로 돌아가 다시 튼다 (쉐도잉·검증 중 제외)
           if (e.data === 0 && SH.phase === "idle") {
             try { S.player.seekTo(0, true); S.player.playVideo(); } catch {}
@@ -2178,6 +2185,9 @@ function bind() {
   if (obCta) obCta.onclick = obNext;
   const setTab = document.querySelector('.tab[data-tab="s-settings"]');
   if (setTab) setTab.addEventListener("click", () => setTimeout(renderSettings, 0));
+  $$(".rk-tab").forEach((el) => {
+    el.onclick = () => { RK.tab = el.dataset.rk || "medals"; renderRanking(); };
+  });
   $("#sy-url").addEventListener("input", () => onUrlInput(fetchTitle, "#sy-url"));
   $("#sy-url").addEventListener("blur", fetchTitle);
   $("#sy-url").addEventListener("paste", () => setTimeout(() => onUrlInput(fetchTitle, "#sy-url"), 60));
@@ -2333,6 +2343,8 @@ function bind() {
   }
   $("#btn-sub").onclick = cycleSub;
   $("#btn-repeat").onclick = toggleRepeat;
+  const bSpd = document.getElementById("btn-speed");
+  if (bSpd) bSpd.onclick = cyclePlayRate;
   $("#btn-star").onclick = toggleStar;
   $("#btn-shadow").onclick = onShadowBtn;
   $("#wv-skip").onclick = endListen;
@@ -2414,7 +2426,82 @@ function bind() {
   });
 }
 
-const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-settings"];
+const PLAY_RATES = [1, 0.75, 0.5, 1.25];
+function applyPlayRate(r) {
+  const rate = PLAY_RATES.includes(r) ? r : 1;
+  S.rate = rate;
+  try {
+    if (S.player && S.ready && typeof S.player.setPlaybackRate === "function") {
+      S.player.setPlaybackRate(rate);
+    }
+  } catch {}
+  const lab = document.getElementById("speed-lab");
+  if (lab) lab.textContent = rate === 1 ? "1.0x" : rate + "x";
+  const btn = document.getElementById("btn-speed");
+  if (btn) btn.classList.toggle("on", rate !== 1);
+}
+window.applyPlayRate = applyPlayRate;
+
+function cyclePlayRate() {
+  const cur = PLAY_RATES.indexOf(S.rate);
+  const next = PLAY_RATES[(cur + 1) % PLAY_RATES.length];
+  applyPlayRate(next);
+}
+
+/* ================= 랭킹 ================= */
+const RK = { tab: "medals", data: null };
+
+function rkBadgeHtml(rank) {
+  if (rank >= 1 && rank <= 3) {
+    const fill = rank === 1 ? "#F5B301" : (rank === 2 ? "#94A3B8" : "#CD7F32");
+    return `<span class="rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M2 17.5L4 5.5l6.5 4.8L14 2.5l3.5 7.8L24 5.5l2 12z" fill="${fill}"/><rect x="3" y="18.8" width="22" height="2" rx="1" fill="${fill}"/><text x="14" y="15.4" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">${rank}</text></svg></span>`;
+  }
+  return `<span class="rk-badge"><span class="rk-num">${rank}</span></span>`;
+}
+
+function renderRanking() {
+  const data = RK.data || {};
+  $$(".rk-tab").forEach((el) => el.classList.toggle("is-on", el.dataset.rk === RK.tab));
+  const list = document.getElementById("rk-list");
+  const upd = document.getElementById("rk-updated");
+  const bar = document.getElementById("rk-me-bar");
+  const rows = (RK.tab === "streak" ? data.streak : data.medals) || [];
+  const unit = RK.tab === "streak" ? "일" : "개";
+
+  if (list) {
+    list.innerHTML = rows.length
+      ? rows.map((r) => `<div class="rk-row${r.me ? " me" : ""}">${rkBadgeHtml(r.rank)}<span class="rk-id">${esc(r.id)}</span><span class="rk-val">${r.value}${unit}</span></div>`).join("")
+      : `<div class="rk-empty">아직 등록된 계정이 없습니다</div>`;
+  }
+  if (upd) {
+    upd.textContent = rows.length && data.updated_at ? `최종 업데이트 : ${data.updated_at}` : "";
+  }
+  if (bar) {
+    const mine = data.me && data.me[RK.tab];
+    if (mine) {
+      bar.hidden = false;
+      bar.innerHTML = `${rkBadgeHtml(mine.rank)}<span class="rk-id">${esc(data.me.id)}</span><span class="rk-val">${mine.value}${unit}</span>`;
+      bar.onclick = () => {
+        const target = document.querySelector("#rk-list .rk-row.me");
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    } else {
+      bar.hidden = true;
+      bar.innerHTML = "";
+    }
+  }
+}
+
+async function loadRanking() {
+  try {
+    RK.data = await api("/api/ranking");
+    renderRanking();
+  } catch (e) {
+    toast("랭킹을 불러오지 못했습니다", 2600);
+  }
+}
+
+const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-rank", "s-settings"];
 function hasOpenOverlay() {
   const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"), tp = document.getElementById("test-pop");
   return (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)

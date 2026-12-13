@@ -370,6 +370,24 @@ def streak() -> dict:
             "week": week, "total_days": len(done)}
 
 
+def ranking_stats_for(uid: str) -> tuple[int, int]:
+    """지정 계정의 (메달 보유 영상 수[영상당 최대 1개], 연속 학습 일수)를 반환한다."""
+    tok = _UID.set(uid if _UID_RE.match((uid or "").strip()) else "")
+    try:
+        vers = _verifies()
+        medals_n = 0
+        for rec in vers.values():
+            if not isinstance(rec, dict):
+                continue
+            st = rec.get("stages") or {}
+            if rec.get("ok") or any(isinstance(st.get(k), dict) and st[k].get("passed") for k in MEDAL_OF):
+                medals_n += 1
+        streak_n = int((streak() or {}).get("days") or 0)
+        return medals_n, streak_n
+    finally:
+        _UID.reset(tok)
+
+
 def memorized(vid: str, n_segs: int) -> dict:
     """진행률 표시용."""
     if n_segs <= 0:

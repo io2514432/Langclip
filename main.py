@@ -1656,6 +1656,76 @@ def auth_logout():
     return resp
 
 
+@app.get("/api/ranking")
+def get_ranking():
+    """전체 계정 기준 메달 갯수(영상당 최대 1개) 및 연속 학습 일수 랭킹을 반환한다."""
+    with _ACCTS_LOCK:
+        accts = _load_accounts()
+    me_uid = prog.current_uid()
+    raw = []
+    for uid, rec in accts.items():
+        if not isinstance(rec, dict) or not rec.get("id"):
+            continue
+        m_cnt, s_cnt = prog.ranking_stats_for(uid)
+        raw.append({
+            "uid": uid,
+            "id": str(rec["id"]),
+            "medals": m_cnt,
+            "streak": s_cnt,
+            "created_at": str(rec.get("created_at") or ""),
+        })
+
+    medals_sorted = sorted(
+        raw, key=lambda x: (-x["medals"], -x["streak"], x["created_at"], x["id"].lower())
+    )
+    streak_sorted = sorted(
+        raw, key=lambda x: (-x["streak"], -x["medals"], x["created_at"], x["id"].lower())
+    )
+
+    medals_rows = [
+        {
+            "rank": i + 1,
+            "id": x["id"],
+            "value": x["medals"],
+            "medals": x["medals"],
+            "streak": x["streak"],
+            "me": x["uid"] == me_uid,
+        }
+        for i, x in enumerate(medals_sorted)
+    ]
+    streak_rows = [
+        {
+            "rank": i + 1,
+            "id": x["id"],
+            "value": x["streak"],
+            "medals": x["medals"],
+            "streak": x["streak"],
+            "me": x["uid"] == me_uid,
+        }
+        for i, x in enumerate(streak_sorted)
+    ]
+
+    me_med = next((r for r in medals_rows if r["me"]), None)
+    me_str = next((r for r in streak_rows if r["me"]), None)
+    me_info = (
+        {
+            "id": me_med["id"],
+            "medals": {"rank": me_med["rank"], "value": me_med["value"]},
+            "streak": {"rank": me_str["rank"], "value": me_str["value"]},
+        }
+        if me_med and me_str
+        else None
+    )
+    return {
+        "ok": True,
+        "updated_at": prog._nowdt().strftime("%Y-%m-%d %H:%M"),
+        "total": len(raw),
+        "medals": medals_rows,
+        "streak": streak_rows,
+        "me": me_info,
+    }
+
+
 # ---- 공개 모드: 쓰기 라우트 제거 (등록·삭제·싱크·음원 업로드는 존재하지 않는다)
 PUBLIC_ALLOW = {
     ("GET", "/api/health"),
@@ -1671,6 +1741,7 @@ PUBLIC_ALLOW = {
     ("GET", "/api/progress"),
     ("GET", "/api/notes"),
     ("GET", "/api/review"),
+    ("GET", "/api/ranking"),
     ("POST", "/api/review/grade"),
     ("POST", "/api/progress/event"),
     ("POST", "/api/notes/sentence"),

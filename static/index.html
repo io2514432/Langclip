@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.58" />
+<link rel="stylesheet" href="/style.css?v=8.14.59" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -116,6 +116,8 @@
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4.5 9.2A7.6 7.6 0 0 1 17 6.1"/><path d="M17.4 2.9v3.5h-3.5"/><path d="M19.5 14.8A7.6 7.6 0 0 1 7 17.9"/><path d="M6.6 21.1v-3.5h3.5"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.1"/><circle cx="8" cy="17" r="2.1"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4.8h11.4l-1.8 4 1.8 4H6"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4.2 16.8a8.4 8.4 0 1 1 15.6 0"/><path d="M12 15.2l4.2-4.4"/><circle cx="12" cy="15.4" r="1.4"/><path d="M6.4 16.8h11.2"/></symbol>
+  <symbol id="i-rank" viewBox="0 0 24 24"><path d="M4.5 18.2h15L18 8.4l-3.8 3.2L12 5.6l-2.2 6L6 8.4z"/><path d="M5.2 20.6h13.6"/></symbol>
 </svg>
 
 <div class="stage">
@@ -183,6 +185,9 @@
             </button>
             <button class="rail" id="btn-repeat" title="현재 문장 반복">
               <svg class="ic"><use href="#i-loop"/></svg><span class="rail-lab" id="loop-lab">반복</span>
+            </button>
+            <button class="rail" id="btn-speed" title="재생 속도">
+              <svg class="ic"><use href="#i-speed"/></svg><span class="rail-lab" id="speed-lab">1.0x</span>
             </button>
             <button class="rail" id="btn-phrase" title="구문 설정" hidden>
               <svg class="ic"><use href="#i-quote"/></svg><span class="rail-lab">구문</span>
@@ -444,6 +449,19 @@
         </div>
       </section>
 
+      <!-- ================= RANKING ================= -->
+      <section class="screen" id="s-rank">
+        <div class="rk-tabs" role="tablist">
+          <button type="button" class="rk-tab is-on" data-rk="medals" role="tab">메달</button>
+          <button type="button" class="rk-tab" data-rk="streak" role="tab">연속 학습</button>
+        </div>
+        <div class="scroll rk-scroll" id="rk-scroll">
+          <div class="rk-list" id="rk-list"></div>
+          <div class="rk-foot" id="rk-updated"></div>
+        </div>
+        <div class="rk-me-bar" id="rk-me-bar" hidden></div>
+      </section>
+
       <section class="screen" id="s-settings">
         <div class="scroll">
           <div id="set-account"></div>
@@ -459,6 +477,7 @@
       <button class="tab is-on" data-tab="s-home"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
       <button class="tab" data-tab="s-list"><svg class="ic"><use href="#i-list"/></svg><span>학습</span></button>
       <button class="tab" data-tab="s-notes"><svg class="ic"><use href="#i-star"/></svg><span>북마크</span></button>
+      <button class="tab" data-tab="s-rank"><svg class="ic"><use href="#i-rank"/></svg><span>랭킹</span></button>
       <button class="tab" data-tab="s-settings"><svg class="ic"><use href="#i-gear"/></svg><span>설정</span></button>
       <button class="tab" id="tab-add"><svg class="ic"><use href="#i-plus"/></svg><span>추가</span></button>
     </nav>
@@ -771,8 +790,10 @@
         <h3>구문</h3>
         <label class="field"><span>구문 목록</span>
           <textarea id="ph-bulk" spellcheck="false" placeholder="walk by faith | 믿음으로 행하다"></textarea></label>
-        <button class="btn primary" id="ph-save" type="button">저장</button>
-        <button class="btn text" data-close type="button">닫기</button>
+        <div class="ph-acts">
+          <button class="btn primary" id="ph-save" type="button">저장</button>
+          <button class="btn ghost" data-close type="button">닫기</button>
+        </div>
       </div>
     </div>
 
@@ -855,12 +876,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.58"></script>
-<script src="/player.js?v=8.14.58"></script>
-<script src="/light.js?v=8.14.58"></script>
-<script src="/copycat.js?v=8.14.58"></script>
-<script src="/scoring.js?v=8.14.58"></script>
-<script src="/app.js?v=8.14.58"></script>
-<script src="/sync.js?v=8.14.58"></script>
+<script src="/util.js?v=8.14.59"></script>
+<script src="/player.js?v=8.14.59"></script>
+<script src="/light.js?v=8.14.59"></script>
+<script src="/copycat.js?v=8.14.59"></script>
+<script src="/scoring.js?v=8.14.59"></script>
+<script src="/app.js?v=8.14.59"></script>
+<script src="/sync.js?v=8.14.59"></script>
 </body>
 </html>
