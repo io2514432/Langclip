@@ -2593,3 +2593,18 @@ body{
 .screen.from-left{transform:translateX(-12px)}
 .screen.from-left.is-active,.screen.is-active{transform:none}
 .word-ko{margin:0 0 10px;padding:2px 0;font-size:15px;font-weight:750;color:var(--ink)}
+
+/* ================= v8.14.55 · 쉐도잉 분석 그래프 ================= */
+.analysis-card[hidden]{display:none}
+.pitch-lg{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:650;color:#64748B}
+.pitch-lg i{display:inline-block;width:12px;height:3px;border-radius:99px}
+.pitch-lg .p-ref{background:#94A3B8}
+.pitch-lg .p-me{background:var(--brand,#0095F6)}
+.pitch-cv{display:block;width:100%;height:112px;margin:8px 0 12px;border-radius:10px;background:#F8FAFC;border:1px solid #EEF2F6}
+.res-axes{display:flex;flex-direction:column;gap:9px}
+.res-ax{display:grid;grid-template-columns:40px 1fr 28px;align-items:center;gap:10px;font-size:12.5px}
+.res-ax span{font-weight:700;color:#334155}
+.res-ax i{display:block;height:7px;border-radius:99px;background:#EEF2F6;overflow:hidden}
+.res-ax b{display:block;height:100%;width:0;border-radius:99px;background:var(--brand,#0095F6);transition:width .35s ease}
+.res-ax b.low{background:#F59E0B}
+.res-ax em{font-style:normal;text-align:right;font-weight:800;color:#0F172A;font-variant-numeric:tabular-nums}

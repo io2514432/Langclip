@@ -646,15 +646,41 @@ async function envScore(seg) {
   const refStart = Math.max(0, seg.start - off);
   const refEnd = Math.max(refStart + 0.1, seg.end - off);
   const refSegDur = Math.max(0.1, refEnd - refStart);
+  const refCh = buf.getChannelData(0);
+  const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
+  const dec = await ctx.decodeAudioData(await S.takeBlob.arrayBuffer());
+  const takeCh = dec.getChannelData(0);
+
+  if (window.CopyCatScorer && typeof window.CopyCatScorer.judgeSpeech === "function") {
+    const i0 = Math.max(0, Math.floor(refStart * buf.sampleRate));
+    const i1 = Math.min(refCh.length, Math.ceil(refEnd * buf.sampleRate));
+    const refMono = refCh.subarray(i0, i1);
+    const cacheKey = `${au.url}:${refStart.toFixed(2)}:${refEnd.toFixed(2)}`;
+    const cc = window.CopyCatScorer.judgeSpeech(refMono, buf.sampleRate, takeCh, dec.sampleRate, {
+      padSec: SH_PAD,
+      cacheKey,
+    });
+    return {
+      score: cc.score,
+      sim: cc.score,
+      flu: cc.timing,
+      pitch: cc.pitch,
+      timing: cc.timing,
+      energy: cc.energy,
+      tc: cc.tc,
+      pc: cc.pc,
+      d: +(1 - (cc.raw || 0)).toFixed(3),
+      alpha: 1,
+      mode: "copycat",
+    };
+  }
+
   const refInfo = rmsEnvSlice(
-    buf.getChannelData(0),
+    refCh,
     refStart * buf.sampleRate,
     refEnd * buf.sampleRate,
     ENV_N * 2
   );
-  const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
-  const dec = await ctx.decodeAudioData(await S.takeBlob.arrayBuffer());
-  const takeCh = dec.getChannelData(0);
   const takeInfo = rmsEnvSlice(takeCh, 0, takeCh.length, ENV_N * 2);
 
   const refTrim = envTrimResample(refInfo.env, ENV_N);
@@ -716,12 +742,16 @@ function applyLocalScore(r) {
     total: r.score,
     text: seg.en || seg.text || "",
     ko: seg.ko || "",
-    mode: "light",
-    pitch: null,
+    mode: r.mode || "light",
+    pitch: typeof r.pitch === "number" ? r.pitch : null,
+    timing: typeof r.timing === "number" ? r.timing : null,
+    energy: typeof r.energy === "number" ? r.energy : null,
+    tc: Array.isArray(r.tc) ? r.tc : null,
+    pc: Array.isArray(r.pc) ? r.pc : null,
     sim: Math.round(r.sim),
-    rhythm: Math.round(r.flu),      // 진단용(점수 미반영)
+    rhythm: Math.round(r.flu),
     timbre: null,
-    attack: null,
+    attack: typeof r.energy === "number" ? r.energy : null,
     light: { d: +Number(r.d || 0).toFixed(3), alpha: r.alpha || 1, ms: r.ms, sim: +r.sim.toFixed(1), flu: +r.flu.toFixed(1) },
   };
   S.lastResult = res;

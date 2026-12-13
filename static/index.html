@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.54" />
+<link rel="stylesheet" href="/style.css?v=8.14.55" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -277,6 +277,19 @@
             </div>
             <div class="res-en" id="res-text"></div>
             <div class="res-ko" id="res-ko"></div>
+          </div>
+
+          <div class="card analysis-card" id="analysis-card" hidden>
+            <div class="card-row">
+              <span class="card-label">분석 그래프</span>
+              <span class="pitch-lg"><i class="p-ref"></i>원본 <i class="p-me"></i>내 목소리</span>
+            </div>
+            <canvas class="pitch-cv" id="res-pitch-cv"></canvas>
+            <div class="res-axes">
+              <div class="res-ax"><span>억양</span><i><b id="res-bar-pitch"></b></i><em id="res-val-pitch">0</em></div>
+              <div class="res-ax"><span>리듬</span><i><b id="res-bar-timing"></b></i><em id="res-val-timing">0</em></div>
+              <div class="res-ax"><span>강약</span><i><b id="res-bar-energy"></b></i><em id="res-val-energy">0</em></div>
+            </div>
           </div>
 
           <div class="card listen-card" id="listen-card">
@@ -829,11 +842,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.54"></script>
-<script src="/player.js?v=8.14.54"></script>
-<script src="/light.js?v=8.14.54"></script>
-<script src="/scoring.js?v=8.14.54"></script>
-<script src="/app.js?v=8.14.54"></script>
-<script src="/sync.js?v=8.14.54"></script>
+<script src="/util.js?v=8.14.55"></script>
+<script src="/player.js?v=8.14.55"></script>
+<script src="/light.js?v=8.14.55"></script>
+<script src="/copycat.js?v=8.14.55"></script>
+<script src="/scoring.js?v=8.14.55"></script>
+<script src="/app.js?v=8.14.55"></script>
+<script src="/sync.js?v=8.14.55"></script>
 </body>
 </html>

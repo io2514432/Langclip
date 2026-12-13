@@ -198,7 +198,13 @@ function sizeVideo() {
   f.style.left = Math.round((iw - w) / 2) + "px";
   f.style.top = Math.round((ih - h) / 2) + "px";
 }
-window.addEventListener("resize", () => { if (S.cur) { sizeVideo(); sizeWave(); drawWave(); } });
+window.addEventListener("resize", () => {
+  if (S.cur) { sizeVideo(); sizeWave(); drawWave(); }
+  const sr = document.getElementById("s-result");
+  if (sr && sr.classList.contains("is-active") && S.lastResult && typeof S.lastResult.pitch === "number") {
+    drawResultPitch(S.lastResult.tc || [], S.lastResult.pc || []);
+  }
+});
 
 function killCaptions(p) {
   try { p.unloadModule("captions"); } catch {}
@@ -1329,6 +1335,53 @@ async function saveTake() {
   }
 }
 
+function drawResultPitch(tc, pc) {
+  const cv = document.getElementById("res-pitch-cv");
+  if (!cv) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (!w || !h) return;
+  if (cv.width !== w) cv.width = w;
+  if (cv.height !== h) cv.height = h;
+  const g = cv.getContext("2d");
+  g.clearRect(0, 0, w, h);
+
+  let maxAbs = 420;
+  [tc, pc].forEach((arr) => {
+    if (!arr) return;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] > -1e5) maxAbs = Math.max(maxAbs, Math.abs(arr[i]));
+    }
+  });
+  const ySpan = maxAbs * 1.22;
+
+  g.strokeStyle = "#E2E8F0";
+  g.lineWidth = dpr;
+  g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+
+  const drawCurve = (arr, color) => {
+    if (!arr || !arr.length) return;
+    g.strokeStyle = color;
+    g.lineWidth = 2.2 * dpr;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.beginPath();
+    let lastIdx = -99;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (v < -1e5) continue;
+      const x = (i / Math.max(1, arr.length - 1)) * w;
+      const y = h / 2 - (v / ySpan) * (h * 0.42);
+      if (i - lastIdx > 4) g.moveTo(x, y);
+      else g.lineTo(x, y);
+      lastIdx = i;
+    }
+    g.stroke();
+  };
+  drawCurve(tc, "#94A3B8");
+  drawCurve(pc, "#0095F6");
+}
+
 function renderResult(r) {
   const total = Math.round(r.total);
   $("#listen-card").style.display = "";
@@ -1339,6 +1392,29 @@ function renderResult(r) {
   $("#res-ko").textContent = r.ko || "";
   const s = S.cur ? S.cur.segs[S.idx] : null;
   $("#res-time").textContent = s ? `${fmt(s.start)}–${fmt(s.end)}s` : "";
+
+  const ac = document.getElementById("analysis-card");
+  if (ac) {
+    if (typeof r.pitch === "number") {
+      ac.hidden = false;
+      const setAxis = (key, val) => {
+        const v = Math.max(0, Math.min(100, Math.round(typeof val === "number" ? val : 0)));
+        const ve = document.getElementById("res-val-" + key);
+        const be = document.getElementById("res-bar-" + key);
+        if (ve) ve.textContent = v;
+        if (be) {
+          be.style.width = v + "%";
+          be.classList.toggle("low", v < 50);
+        }
+      };
+      setAxis("pitch", r.pitch);
+      setAxis("timing", r.timing);
+      setAxis("energy", r.energy);
+      requestAnimationFrame(() => requestAnimationFrame(() => drawResultPitch(r.tc || [], r.pc || [])));
+    } else {
+      ac.hidden = true;
+    }
+  }
 
   const note = $("#mode-note");
   note.classList.remove("show");
