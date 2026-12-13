@@ -17,12 +17,14 @@ from __future__ import annotations
 import langs
 
 import contextvars
+import html
 import json
 import sqlite3
 from contextlib import closing
 import os
 import re
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -448,10 +450,33 @@ def sync_sentence_notes(vid: str, segs: list[dict], video: dict | None = None) -
     return hit
 
 
-def notes() -> dict:
+def _word_key(word: str) -> str:
+    s = (word or "").lower().strip()
+    return "".join(ch for ch in s if ch.isalnum() or ch in "'- ").strip()
+
+
+def _norm_cmp(word: str) -> str:
+    nfd = unicodedata.normalize("NFD", (word or "").lower().strip())
+    return "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn" and ch.isalnum())
+
+
+def _item_lang(entry: dict, videos: dict | None = None) -> str:
+    vid = (entry or {}).get("vid") or ""
+    if videos and vid in videos:
+        return langs.ok(videos[vid].get("lang"))
+    return langs.ok((entry or {}).get("lang"))
+
+
+def notes(videos: dict | None = None, filter_lang: str = "") -> dict:
     n = _notes()
-    s = sorted(n["sentences"].values(), key=lambda x: x.get("created", ""), reverse=True)
-    w = sorted(n["words"].values(), key=lambda x: x.get("created", ""), reverse=True)
+    target = langs.ok(filter_lang) if (filter_lang or "").strip() else ""
+    s_vals = n["sentences"].values()
+    w_vals = n["words"].values()
+    if target:
+        s_vals = [x for x in s_vals if _item_lang(x, videos) == target]
+        w_vals = [x for x in w_vals if _item_lang(x, videos) == target]
+    s = sorted(s_vals, key=lambda x: x.get("created", ""), reverse=True)
+    w = sorted(w_vals, key=lambda x: x.get("created", ""), reverse=True)
     return {"sentences": s, "words": w,
             "counts": {"sentences": len(s), "words": len(w)}}
 
@@ -466,6 +491,7 @@ def toggle_sentence(vid: str, idx: int, seg: dict, video: dict | None = None,
         return {"ok": True, "bookmarked": False, "key": key}
     n["sentences"][key] = {
         "key": key, "vid": vid, "idx": int(idx),
+        "lang": langs.ok((video or {}).get("lang")),
         "en": seg.get("en") or seg.get("text", ""), "ko": seg.get("ko", ""),
         "start": seg.get("start"), "end": seg.get("end"),
         "title": (video or {}).get("title", ""), "yt": (video or {}).get("yt", ""),
@@ -476,33 +502,214 @@ def toggle_sentence(vid: str, idx: int, seg: dict, video: dict | None = None,
 
 
 def toggle_word(word: str, meaning: str = "", ctx: str = "", vid: str = "",
-                idx: int = -1, toggle_only: bool = False) -> dict:
+                idx: int = -1, toggle_only: bool = False, lang: str = "en") -> dict:
     n = _notes()
-    key = re.sub(r"[^a-z0-9'\- ]", "", (word or "").lower()).strip()
-    if not key:
+    lang = langs.ok(lang)
+    base = _word_key(word)
+    if not base:
         return {"ok": False, "error": "empty"}
+    key = base if lang == "en" else f"{lang}:{base}"
+    if key not in n["words"] and lang != "en" and base in n["words"]:
+        if langs.ok(n["words"][base].get("lang")) == lang:
+            key = base
     if key in n["words"]:
         if meaning.strip() and not toggle_only:
             n["words"][key]["meaning"] = meaning.strip()[:200]
+            n["words"][key].setdefault("lang", lang)
             _save_notes(n)
             return {"ok": True, "bookmarked": True, "key": key, "updated": True}
         n["words"].pop(key)
         _save_notes(n)
         return {"ok": True, "bookmarked": False, "key": key}
-    n["words"][key] = {"word": key, "meaning": (meaning.strip() or _ko_cached(key))[:200],
-                       "ctx": (ctx or "")[:200], "vid": vid, "idx": int(idx),
-                       "count": 1, "created": _now()}
+    n["words"][key] = {
+        "word": base, "lang": lang,
+        "meaning": (meaning.strip() or _ko_cached(base, lang))[:200],
+        "ctx": (ctx or "")[:200], "vid": vid, "idx": int(idx),
+        "count": 1, "created": _now(),
+    }
     _save_notes(n)
     return {"ok": True, "bookmarked": True, "key": key}
 
 
-def word_note(word: str) -> dict | None:
-    key = re.sub(r"[^a-z0-9'\- ]", "", (word or "").lower()).strip()
-    return _notes()["words"].get(key)
+def word_note(word: str, lang: str = "en") -> dict | None:
+    lang = langs.ok(lang)
+    base = _word_key(word)
+    if not base:
+        return None
+    words = _notes()["words"]
+    if lang != "en":
+        item = words.get(f"{lang}:{base}")
+        if item:
+            return item
+    item = words.get(base)
+    if item and langs.ok(item.get("lang")) == lang:
+        return item
+    return None
 
 
 # ---------------------------------------------------------------- 사전 (공용 캐시)
 _CACHE_TTL = 60 * 60 * 24 * 30
+_DICT_MEM: dict[str, dict] = {}
+_DICT_LOADED_FOR = ""
+
+
+def _dict_mem_load() -> dict[str, dict]:
+    global _DICT_LOADED_FOR
+    cur_dir = str(DATA)
+    if _DICT_LOADED_FOR != cur_dir:
+        _DICT_MEM.clear()
+        raw = _load(DATA / "wordcache_v2.json", {})
+        if isinstance(raw, dict):
+            _DICT_MEM.update(raw)
+        _DICT_LOADED_FOR = cur_dir
+    return _DICT_MEM
+
+
+def _dict_mem_save() -> None:
+    if len(_DICT_MEM) > 4000:
+        keep = dict(list(_DICT_MEM.items())[-4000:])
+        _DICT_MEM.clear()
+        _DICT_MEM.update(keep)
+    _save(DATA / "wordcache_v2.json", _DICT_MEM)
+
+
+def _strip_html(s: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", s or ""))).strip()
+
+
+def _clean_naver_ko(s: str) -> str:
+    txt = _strip_html(s)
+    # 괄호 안 원어 참조나 사전 기호 간소화
+    txt = re.sub(r"\(\s*[=↔][^)]*\)", "", txt)
+    txt = re.sub(r"\s+", " ", txt).strip(" ,;.")
+    return txt
+
+
+def _naver_dict(word: str, lang: str = "en", depth: int = 0) -> dict | None:
+    """네이버 어학사전(영한 enko / 스한 esko) 검색."""
+    base = _word_key(word)
+    if not base:
+        return None
+    dict_code = "esko" if lang == "es" else "enko"
+    try:
+        q = urllib.parse.quote(base, safe="")
+        url = f"https://dict.naver.com/api3/{dict_code}/search?query={q}&range=word&shouldSearchVlive=false"
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://dict.naver.com/",
+            "Accept": "application/json",
+        })
+        with urllib.request.urlopen(req, timeout=3.0) as r:
+            raw = json.loads(r.read().decode("utf-8", "replace"))
+        items = (((raw.get("searchResultMap") or {}).get("searchResultListMap") or {})
+                 .get("WORD", {}).get("items") or [])
+        target_cmp = _norm_cmp(base)
+        best_item = None
+        fallback_item = None
+        lemma_cand = ""
+        for it in items[:5]:
+            entry = _strip_html(it.get("expEntry") or it.get("handleEntry") or "")
+            has_ko = False
+            ko_list = []
+            for mc in (it.get("meansCollector") or [])[:3]:
+                pos = _strip_html(mc.get("partOfSpeech") or "")
+                for m in (mc.get("means") or [])[:3]:
+                    raw_val = m.get("value") or ""
+                    clean_val = _clean_naver_ko(raw_val)
+                    if re.search(r"[가-힣]", clean_val):
+                        has_ko = True
+                        ko_list.append({"pos": pos, "ko": clean_val, "en": ""})
+                    elif not lemma_cand and depth == 0:
+                        lm = re.search(
+                            r'(?:form of|plural of|of|de)\s+<strong[^>]*>(?:<autoLink[^>]*>)?([^<]+)',
+                            raw_val, re.I,
+                        )
+                        if lm:
+                            lemma_cand = lm.group(1).strip()
+            if not has_ko:
+                continue
+            phon = ""
+            ph_list = it.get("searchPhoneticSymbolList") or []
+            if ph_list and isinstance(ph_list[0], dict):
+                phon = _strip_html(ph_list[0].get("symbolValue") or "")
+            parsed = {"entry": entry or base, "phonetic": phon, "ko_defs": ko_list}
+            if _norm_cmp(entry) == target_cmp:
+                best_item = parsed
+                break
+            if fallback_item is None and (lang == "en" or len(entry.split()) == 1):
+                fallback_item = parsed
+
+        pick = best_item or fallback_item
+        if pick and pick["ko_defs"]:
+            first_vals = []
+            for d in pick["ko_defs"][:2]:
+                v = re.split(r"[,;]", d["ko"])[0].strip()
+                if v and v not in first_vals:
+                    first_vals.append(v)
+            summary = " · ".join(first_vals)
+            if len(summary) > 55:
+                summary = summary[:54].rstrip() + "…"
+            return {
+                "found": True,
+                "word": pick["entry"],
+                "phonetic": pick["phonetic"],
+                "ko": summary,
+                "ko_defs": pick["ko_defs"][:4],
+                "definitions": [],
+                "source": f"dict.naver.com/{dict_code}",
+            }
+        if lemma_cand and depth == 0 and _norm_cmp(lemma_cand) != target_cmp:
+            sub = _naver_dict(lemma_cand, lang, depth=1)
+            if sub and sub.get("ko"):
+                sub["ko"] = f"{sub['ko']} ({lemma_cand})"
+                return sub
+    except Exception as _e:
+        logs.log_err("srv:_naver_dict", _e)
+    return None
+
+
+def _google_dict_ko(word: str, lang: str = "en") -> dict | None:
+    """구글 번역/사전(dt=t&dt=bd)으로 간결한 한글 뜻 조회."""
+    t = (word or "").strip()
+    if not t:
+        return None
+    q = urllib.parse.quote(t[:60], safe="")
+    try:
+        d = _http_json(
+            "https://translate.googleapis.com/translate_a/single"
+            f"?client=gtx&sl={lang}&tl=ko&dt=t&dt=bd&q={q}",
+            timeout=2.5,
+        )
+        t_main = "".join(x[0] for x in (d[0] or []) if x and x[0]).strip()
+        if t_main.lower() == t.lower():
+            t_main = ""
+        ko_defs = []
+        terms = []
+        for block in (d[1] or [])[:3]:
+            pos = (block[0] or "").strip() if len(block) > 0 else ""
+            cand = [str(x).strip() for x in (block[1] or [])[:4] if x] if len(block) > 1 else []
+            if cand:
+                ko_defs.append({"pos": pos, "ko": ", ".join(cand[:3]), "en": ""})
+                for x in cand[:2]:
+                    if x not in terms:
+                        terms.append(x)
+        if t_main and t_main not in terms:
+            terms.insert(0, t_main)
+        summary = " · ".join(terms[:2]) if terms else t_main
+        if not summary:
+            return None
+        return {
+            "found": True,
+            "word": word,
+            "phonetic": "",
+            "ko": summary,
+            "ko_defs": ko_defs[:4],
+            "definitions": [],
+            "source": "google",
+        }
+    except Exception as _e:
+        logs.log_err("srv:_google_dict_ko", _e)
+    return None
 
 
 def _dict_lookup(word: str, lang: str = "en"):
@@ -560,9 +767,44 @@ def _wiktionary(word: str, lang: str) -> dict | None:
     except Exception:
         return None
 
-def lookup(word: str, lang: str = "en") -> dict:
-    mine = word_note(word)
+def lookup(word: str, lang: str = "en", quick: bool = False) -> dict:
     lang = langs.ok(lang)
+    mine = word_note(word, lang)
+    base = _word_key(word) or (word or "").strip().lower()
+    ck = f"{lang}:{base}"
+    cache = _dict_mem_load()
+    c = cache.get(ck)
+    if c and time.time() - c.get("at", 0) < _CACHE_TTL:
+        data = c.get("data") or {}
+        if data.get("ko") or quick:
+            return {**data, "word": word, "saved": mine}
+
+    res = _naver_dict(word, lang) or _google_dict_ko(word, lang)
+    if res:
+        out = {
+            "word": word,
+            "phonetic": res.get("phonetic", ""),
+            "definitions": res.get("definitions", []),
+            "ko": res.get("ko", ""),
+            "ko_defs": res.get("ko_defs", []),
+            "ko_source": res.get("source"),
+            "online": True,
+            "source": res.get("source"),
+        }
+        if out["ko"]:
+            _ko_load()
+            _KO[ck] = out["ko"]
+            _ko_store()
+        cache[ck] = {"at": time.time(), "data": out}
+        _dict_mem_save()
+        return {**out, "saved": mine}
+
+    if quick:
+        return {
+            "word": word, "saved": mine, "phonetic": "", "definitions": [],
+            "ko": "", "ko_defs": [], "ko_source": None, "online": False, "source": None,
+        }
+
     d = _dict_lookup(word, lang) if lang == "en" else (_wiktionary(word, lang)
                                                       or _dict_lookup(word, lang))
     defs = (d or {}).get("definitions", [])
@@ -572,13 +814,16 @@ def lookup(word: str, lang: str = "en") -> dict:
         t = _translate(item.get("def", ""), maxlen=120, sl=lang)
         if t:
             ko_defs.append({"pos": item.get("pos", ""), "ko": t, "en": item.get("def", "")})
-    return {"word": word, "saved": mine,
-            "phonetic": (d or {}).get("phonetic", ""),
-            "definitions": defs,
-            "ko": ko, "ko_defs": ko_defs, "ko_source": ko_src,
-            "online": bool(d and d.get("found")),
-            "source": ("dictionaryapi.dev" if lang == "en" else lang + ".wiktionary.org")
-                      if (d and d.get("found")) else None}
+    out = {"word": word,
+           "phonetic": (d or {}).get("phonetic", ""),
+           "definitions": defs,
+           "ko": ko, "ko_defs": ko_defs, "ko_source": ko_src,
+           "online": bool(d and d.get("found")),
+           "source": ("dictionaryapi.dev" if lang == "en" else lang + ".wiktionary.org")
+                     if (d and d.get("found")) else None}
+    cache[ck] = {"at": time.time(), "data": out}
+    _dict_mem_save()
+    return {**out, "saved": mine}
 
 
 # ---------------------------------------------------------------- 한글 뜻
@@ -639,27 +884,37 @@ def _translate(text: str, maxlen: int = 80, sl: str = "en", tl: str = "ko") -> s
 
 def _ko_cached(word: str, lang: str = "en") -> str:
     """이미 번역해 둔 한글 뜻만 꺼낸다(네트워크 없음)."""
-    w = (word or "").strip().lower()
+    lang = langs.ok(lang)
+    w = _word_key(word) or (word or "").strip().lower()
     if not w:
         return ""
     try:
         _ko_load()
-        return _KO.get(w, "") or ""
+        ck = f"{lang}:{w}"
+        if ck in _KO:
+            return _KO.get(ck, "") or ""
+        if lang == "en":
+            return _KO.get(w, "") or ""
+        return ""
     except Exception:
         return ""
 
 
 def _ko_of(word: str, lang: str = "en") -> tuple[str, str | None]:
     """단어의 한글 뜻. 캐시 우선, 없으면 번역 후 저장."""
-    w = (word or "").strip().lower()
+    lang = langs.ok(lang)
+    w = _word_key(word) or (word or "").strip().lower()
     if not w:
         return "", None
     _ko_load()
-    if w in _KO:
+    ck = f"{lang}:{w}"
+    if ck in _KO:
+        return _KO[ck], "cache"
+    if lang == "en" and w in _KO:
         return _KO[w], "cache"
-    ko = _translate(w, maxlen=40)
+    ko = _translate(w, maxlen=40, sl=lang)
     if ko:
-        _KO[w] = ko
+        _KO[ck] = ko
         _ko_store()
         return ko, "translate"
     return "", None
@@ -787,7 +1042,7 @@ def _review() -> dict:
 def _cloze(text: str, word: str) -> str:
     if not text or not word:
         return text or ""
-    pat = re.compile(r"\b" + re.escape(word) + r"([a-z]{0,3})\b", re.I)
+    pat = re.compile(r"(?<!\w)" + re.escape(word) + r"(\w{0,3})(?!\w)", re.I)
     return pat.sub("____", text, count=1)
 
 
@@ -803,14 +1058,18 @@ def _due_ok(due: str) -> bool:
         return True
 
 
-def review_deck(videos: dict) -> dict:
+def review_deck(videos: dict, filter_lang: str = "") -> dict:
     """단어·문장을 하나의 복습 덱으로 합친다 (문맥 Cloze 카드)."""
     n = _notes()
     r = _review()
     today = _today().isoformat()
+    target = langs.ok(filter_lang) if (filter_lang or "").strip() else ""
     cards = []
 
     for key, w in (n.get("words") or {}).items():
+        w_lang = _item_lang(w, videos)
+        if target and w_lang != target:
+            continue
         cid = "w:" + key
         st = r.get(cid) or {}
         v = videos.get(w.get("vid") or "") or {}
@@ -819,12 +1078,13 @@ def review_deck(videos: dict) -> dict:
             seg = (v.get("segs") or [])[int(w.get("idx", -1))]
         except Exception:
             seg = None
+        word_str = w.get("word") or (key.split(":", 1)[-1] if ":" in key else key)
         ctx = w.get("ctx", "") or ((seg or {}).get("en") or "")
         cards.append({
-            "id": cid, "kind": "word", "key": key,
-            "answer": w.get("word") or key,
-            "meaning": (w.get("meaning") or _ko_cached(w.get("word") or key)),
-            "cloze": _cloze(ctx, w.get("word") or key),
+            "id": cid, "kind": "word", "key": key, "lang": w_lang,
+            "answer": word_str,
+            "meaning": (w.get("meaning") or _ko_cached(word_str, w_lang)),
+            "cloze": _cloze(ctx, word_str),
             "ko": (seg or {}).get("ko", "") or "",
             "vid": w.get("vid", ""), "idx": int(w.get("idx", -1)),
             "due": st.get("due") or today, "step": int(st.get("step", 0)),
@@ -833,10 +1093,13 @@ def review_deck(videos: dict) -> dict:
         })
 
     for key, s in (n.get("sentences") or {}).items():
+        s_lang = _item_lang(s, videos)
+        if target and s_lang != target:
+            continue
         cid = "s:" + key
         st = r.get(cid) or {}
         cards.append({
-            "id": cid, "kind": "sent", "key": key,
+            "id": cid, "kind": "sent", "key": key, "lang": s_lang,
             "answer": s.get("en", ""), "meaning": s.get("ko", ""),
             "cloze": s.get("ko", "") or "____",
             "ko": s.get("ko", ""),

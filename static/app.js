@@ -116,7 +116,7 @@ function renderSettings() {
       renderSettings();
       renderVideos();
       loadHome();
-      refreshReview();
+      reloadNotes();
     };
   });
   const tb = $("#set-tour");
@@ -322,7 +322,7 @@ function obNext() {
 /* ================= 홈 ================= */
 async function loadHome() {
   try { S.progress = await api("/api/progress?lang=" + encodeURIComponent(learnLang())); } catch { S.progress = null; }
-  try { S.notes = await api("/api/notes"); } catch { S.notes = { sentences: [], words: [] }; }
+  try { S.notes = await api("/api/notes?lang=" + encodeURIComponent(learnLang())); } catch { S.notes = { sentences: [], words: [] }; }
   renderHome();
 }
 
@@ -528,7 +528,8 @@ async function delCard(id) {
   if (!c) return;
   if (!confirm(`"${c.answer}" 카드를 삭제할까요?`)) return;
   try {
-    if (c.kind === "word") await jsonPost("/api/notes/word", { word: c.answer, toggle_only: true });
+    const cLang = c.lang || ((dkVideo(c.vid) || {}).lang) || learnLang();
+    if (c.kind === "word") await jsonPost("/api/notes/word", { word: c.answer, lang: cLang, toggle_only: true });
     else await api(`/api/notes/sentence/${c.vid}/${c.idx}`, { method: "DELETE" });
   } catch (e) { return toast("삭제하지 못했습니다: " + e.message); }
   await refreshReview();
@@ -639,7 +640,9 @@ async function akMeaning(c) {
   const el = $("#ak-mean");
   if (!el || !c) return;
   try {
-    const r = await api("/api/words/" + encodeURIComponent(c.answer || ""));
+    const v = dkVideo(c.vid);
+    const lang = c.lang || (v && v.lang) || learnLang();
+    const r = await api("/api/words/" + encodeURIComponent(c.answer || "") + "?lang=" + encodeURIComponent(lang) + "&quick=1");
     const defs = (r && Array.isArray(r.ko_defs)) ? r.ko_defs : [];
     const m = (r && (r.ko || (defs[0] && defs[0].ko) || r.meaning)) || "";
     if (m && el.isConnected) { el.textContent = m; el.classList.add("fade"); }
@@ -658,7 +661,8 @@ function akSpeak(c) {
     if (!u) return;
     u.cancel();
     const sp = new SpeechSynthesisUtterance(text);
-    sp.lang = LANG_TTS[(S.cur && S.cur.lang) || "en"] || "en-US";
+    const v = dkVideo(c.vid);
+    sp.lang = LANG_TTS[c.lang || (v && v.lang) || (S.cur && S.cur.lang) || learnLang()] || "en-US";
     sp.rate = 0.92; sp.pitch = 1;
     u.speak(sp);
   } catch (e) {}
@@ -1617,7 +1621,9 @@ function initMixUI() {
 
 /* ================= 단어 ================= */
 /* ---------- 단어 팝업 (작은 검은 박스) ---------- */
-const WP = { word: "", ctx: "", ko: "", saved: false, seq: 0 };
+const WP = { word: "", ctx: "", ko: "", lang: "en", saved: false, seq: 0 };
+const WORD_CACHE = new Map();
+const curWordLang = () => (S.cur && S.cur.lang) || learnLang();
 
 function paintWordStar(on) {
   const b = $("#wp-book");
@@ -1627,27 +1633,44 @@ function paintWordStar(on) {
   b.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
+function isWordBookmarked(word, lang) {
+  const target = (word || "").toLowerCase().trim();
+  return ((S.notes && S.notes.words) || []).some((n) =>
+    (n.word || "").toLowerCase().trim() === target && (!n.lang || n.lang === lang)
+  );
+}
+
 async function openWord(word, ctx, preset) {
   if (!word) return;
   if (!$("#s-play").classList.contains("is-active")) return;
   if (performance.now() < S.lockUntil) return;
   if (SH.phase !== "idle") return;
   const pop = $("#word-pop"); if (!pop) return;
-  if (!pop.hidden && WP.word === word) return;
+  const lang = curWordLang();
+  if (!pop.hidden && WP.word === word && WP.lang === lang) return;
   const seq = ++WP.seq;
-  S.word = { word, ctx };
-  WP.word = word; WP.ctx = ctx || ""; WP.ko = preset || ""; WP.saved = false;
+  S.word = { word, ctx, lang };
+  const ck = lang + ":" + word.toLowerCase();
+  const cached = WORD_CACHE.get(ck);
+  const localSaved = isWordBookmarked(word, lang);
+  WP.word = word; WP.ctx = ctx || ""; WP.lang = lang;
+  WP.ko = preset || (cached && cached.ko) || "";
+  WP.saved = localSaved || !!(cached && cached.saved);
   $("#wp-word").textContent = word;
-  $("#wp-ko").textContent = preset || "…";
-  paintWordStar(false);
+  $("#wp-ko").textContent = WP.ko || "…";
+  paintWordStar(WP.saved);
   pop.hidden = false;
+  if (cached && cached.ko) return;
   try {
-    const r = await api("/api/words/" + encodeURIComponent(word));
+    const r = await api("/api/words/" + encodeURIComponent(word) + "?lang=" + encodeURIComponent(lang) + "&quick=1");
     if (seq !== WP.seq) return;
     const d = (r.definitions || [])[0];
-    WP.ko = (r.saved && r.saved.meaning) ? r.saved.meaning
-          : (preset || r.ko || (d ? d.def : "") || "항목별 뜻이 없는 숙어입니다");
-    WP.saved = !!r.saved;
+    const kd = (r.ko_defs || [])[0];
+    const ko = (r.saved && r.saved.meaning) ? r.saved.meaning
+          : (preset || r.ko || (kd ? kd.ko : "") || (d ? d.def : "") || "항목별 뜻이 없는 숙어입니다");
+    WP.ko = ko;
+    WP.saved = !!r.saved || localSaved;
+    if (ko && ko !== "항목별 뜻이 없는 숙어입니다") WORD_CACHE.set(ck, { ko, saved: WP.saved });
     paintWordStar(WP.saved);
     $("#wp-ko").textContent = WP.ko || "뜻을 찾지 못했어요";
     $("#wp-book").classList.toggle("on", !!WP.saved);
@@ -1664,12 +1687,15 @@ function closeWord() {
 
 async function toggleWordStar() {
   if (!WP.word) return;
+  const lang = WP.lang || curWordLang();
   try {
     const r = await jsonPost("/api/notes/word", {
       word: WP.word, meaning: WP.ko, ctx: WP.ctx, vid: S.cur?.id || "", idx: S.idx,
-      toggle_only: true,
+      lang, toggle_only: true,
     });
     WP.saved = !!r.bookmarked;
+    const ck = lang + ":" + WP.word.toLowerCase();
+    if (WORD_CACHE.has(ck)) WORD_CACHE.get(ck).saved = WP.saved;
     paintWordStar(WP.saved);
     await reloadNotes();
     toast(r.bookmarked ? "북마크에 담았습니다" : "북마크에서 뺐습니다");
@@ -1680,6 +1706,7 @@ async function openDict() {
   const word = WP.word;
   if (!word) return;
   const ctx = WP.ctx;
+  const lang = WP.lang || curWordLang();
   closeWord();
   $("#w-word").textContent = word;
   $("#w-phon").textContent = "";
@@ -1689,14 +1716,17 @@ async function openDict() {
   $("#w-book").textContent = "단어에 담기";
   $("#sheet-dict").hidden = false;
   try {
-    const r = await api("/api/words/" + encodeURIComponent(word));
+    const r = await api("/api/words/" + encodeURIComponent(word) + "?lang=" + encodeURIComponent(lang));
     $("#w-phon").textContent = r.phonetic || "";
     if (r.saved && r.saved.meaning) $("#w-meaning").value = r.saved.meaning;
     const defs = (r.definitions || []).map((d) => `
       <div class="word-def"><i>${esc(d.pos || "")}</i>${esc(d.def)}
         ${d.example ? `<em>${esc(d.example)}</em>` : ""}</div>`).join("");
-    const koh = r.ko ? `<div class="word-ko"><b>${esc(r.ko)}</b>${(r.ko_defs || []).map((x) => `<em>${esc(x.ko)}</em>`).join("")}</div>` : "";
-    $("#w-defs").innerHTML = koh + (defs || `<div class="word-def" style="opacity:.75">사전에 없는 단어예요. 내 뜻을 직접 적어둘 수 있어요.</div>`);
+    const koDefs = (r.ko_defs || []).map((x) => `
+      <div class="word-def">${x.pos ? `<i>${esc(x.pos)}</i>` : ""}${esc(x.ko)}</div>`).join("");
+    const koh = r.ko ? `<div class="word-ko"><b>${esc(r.ko)}</b></div>` : "";
+    const body = koh + (koDefs || defs);
+    $("#w-defs").innerHTML = body || `<div class="word-def" style="opacity:.75">사전에 없는 단어예요. 내 뜻을 직접 적어둘 수 있어요.</div>`;
     $("#w-book").textContent = r.saved ? "단어에서 빼기" : "단어에 담기";
   } catch {
     $("#w-defs").innerHTML = `<div class="word-def" style="opacity:.75">사전을 불러오지 못했어요. 내 뜻을 직접 적어둘 수 있어요.</div>`;
@@ -1880,8 +1910,10 @@ async function saveWordMeaning() {
   if (!S.word) return;
   const meaning = $("#w-meaning").value.trim();
   if (!meaning) return toast("뜻을 입력해주세요");
+  const lang = S.word.lang || curWordLang();
   try {
-    await jsonPost("/api/notes/word", { word: S.word.word, meaning, ctx: S.word.ctx, vid: S.cur?.id || "", idx: S.idx });
+    await jsonPost("/api/notes/word", { word: S.word.word, meaning, ctx: S.word.ctx, vid: S.cur?.id || "", idx: S.idx, lang });
+    WORD_CACHE.set(lang + ":" + S.word.word.toLowerCase(), { ko: meaning, saved: true });
     await reloadNotes();
     $("#sheet-dict").hidden = true;
     toast("단어에 저장했습니다");
@@ -1890,11 +1922,14 @@ async function saveWordMeaning() {
 
 async function toggleWordBook() {
   if (!S.word) return;
+  const lang = S.word.lang || curWordLang();
   try {
     const r = await jsonPost("/api/notes/word", {
       word: S.word.word, meaning: $("#w-meaning").value.trim(),
-      ctx: S.word.ctx, vid: S.cur?.id || "", idx: S.idx,
+      ctx: S.word.ctx, vid: S.cur?.id || "", idx: S.idx, lang,
     });
+    const ck = lang + ":" + S.word.word.toLowerCase();
+    if (WORD_CACHE.has(ck)) WORD_CACHE.get(ck).saved = !!r.bookmarked;
     await reloadNotes();
     $("#w-book").textContent = r.bookmarked ? "단어에서 빼기" : "단어에 담기";
     toast(r.bookmarked ? "단어에 담았습니다" : "단어에서 뺐습니다");
@@ -1902,7 +1937,7 @@ async function toggleWordBook() {
 }
 
 async function reloadNotes() {
-  try { S.notes = await api("/api/notes"); } catch {}
+  try { S.notes = await api("/api/notes?lang=" + encodeURIComponent(learnLang())); } catch {}
   refreshReview();
   setCount("note-count", (S.notes.sentences || []).length);
 }
@@ -2249,6 +2284,7 @@ function bind() {
 
   $("#w-save").onclick = saveWordMeaning;
   $("#w-book").onclick = toggleWordBook;
+  bindMainTabSwipe();
 
   document.addEventListener("keydown", (e) => {
     const isSpace = e.key === " " || e.code === "Space";
@@ -2278,6 +2314,53 @@ function bind() {
     if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
     if (isSpace) { e.preventDefault(); togglePlay(); }
   });
+}
+
+const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-settings"];
+function switchMainTab(id, back) {
+  const next = $("#" + id);
+  if (next) {
+    if (back) {
+      next.classList.add("from-left");
+      void next.offsetWidth;
+    } else {
+      next.classList.remove("from-left");
+    }
+  }
+  show(id);
+  if (back && next) setTimeout(() => next.classList.remove("from-left"), 320);
+}
+function bindMainTabSwipe() {
+  const host = $(".screens");
+  if (!host || host._tabSwipe) return;
+  host._tabSwipe = true;
+  let st = null;
+  host.addEventListener("touchstart", (e) => {
+    if (!e.touches || e.touches.length !== 1) { st = null; return; }
+    const act = document.querySelector(".screen.is-active");
+    if (!act) { st = null; return; }
+    const idx = MAIN_TABS.indexOf(act.id);
+    if (idx < 0) { st = null; return; }
+    const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele");
+    if ((ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden) || $(".sheet-wrap:not([hidden])")) {
+      st = null; return;
+    }
+    const t = e.target;
+    if (t && t.closest && t.closest("input,textarea,select")) { st = null; return; }
+    st = { x: e.touches[0].clientX, y: e.touches[0].clientY, ms: Date.now(), idx };
+  }, { passive: true });
+  host.addEventListener("touchcancel", () => { st = null; }, { passive: true });
+  host.addEventListener("touchend", (e) => {
+    const s0 = st; st = null;
+    if (!s0 || !e.changedTouches || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - s0.x;
+    const dy = e.changedTouches[0].clientY - s0.y;
+    const ms = Date.now() - s0.ms;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5 || ms > 650) return;
+    const nextIdx = dx < 0 ? s0.idx + 1 : s0.idx - 1;
+    if (nextIdx < 0 || nextIdx >= MAIN_TABS.length) return;
+    switchMainTab(MAIN_TABS[nextIdx], dx > 0);
+  }, { passive: true });
 }
 
 /* ================= 추가 화면: 원본 음성 ================= */
@@ -3172,7 +3255,7 @@ stopAudioBar = function () {
         if (!ko || !word) return;
         const cur = (ko.textContent || "").trim();
         if (cur && cur.indexOf("적어") < 0) return;
-        api("/api/words/" + encodeURIComponent(word)).then((r) => {
+        api("/api/words/" + encodeURIComponent(word) + "?lang=" + encodeURIComponent(learnLang()) + "&quick=1").then((r) => {
           const v = r.ko || ((r.definitions || [])[0] || {}).def || "";
           if (v) ko.textContent = v;
         }).catch(() => {});

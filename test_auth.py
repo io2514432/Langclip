@@ -110,7 +110,25 @@ def main_test() -> None:
     assert p_es["focus"] and p_es["focus"]["id"] == "v2", p_es
     p_en = c1.get("/api/progress?lang=en").json()
     assert p_en["focus"] and p_en["focus"]["id"] == "v1", p_en
-    print("  ✓ 계정별 학습 언어 저장 및 언어별 영상 필터링 확인")
+
+    # 7) 스페인어 악센트 단어 북마크 보존 + 언어별 북마크 덱/노트 완전 분리 확인
+    c1.post("/api/notes/word", json={
+        "word": "corazón", "meaning": "마음", "ctx": "Dios mira tu corazón",
+        "vid": "v2", "idx": 0, "lang": "es",
+    }).raise_for_status()
+    n_es = c1.get("/api/notes?lang=es").json()
+    n_en = c1.get("/api/notes?lang=en").json()
+    assert len(n_es["words"]) == 1 and n_es["words"][0]["word"] == "corazón", n_es
+    assert len(n_en["words"]) == 1 and n_en["words"][0]["word"] == "faith", n_en
+
+    rev_es = c1.get("/api/review?lang=es").json()
+    rev_en = c1.get("/api/review?lang=en").json()
+    es_answers = [c["answer"] for c in rev_es["cards"]]
+    en_answers = [c["answer"] for c in rev_en["cards"]]
+    assert "corazón" in es_answers and "faith" not in es_answers, rev_es
+    assert "faith" in en_answers and "corazón" not in en_answers, rev_en
+    assert rev_es["cards"][0]["cloze"] == "Dios mira tu ____", rev_es["cards"][0]
+    print("  ✓ 계정별 학습 언어 저장 · 악센트 단어 북마크 · 언어별 필터링 확인")
 
 
 if __name__ == "__main__":

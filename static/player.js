@@ -200,7 +200,7 @@ function wordsHTML(text, phrases) {
     const o = owner.get(ti);
     if (o && (!run || run.k !== o.k)) { if (run) out.push("</span>"); openRun(o.p); run = o; }
     if (!o && run) { out.push("</span>"); run = null; }
-    const m = tok.match(/^([^\w']*)([\w'\u2019-]+)([^\w']*)$/);
+    const m = tok.match(/^([^\p{L}\p{N}']*)([\p{L}\p{N}'\u2019-]+)([^\p{L}\p{N}']*)$/u);
     if (!m) out.push(esc(tok));
     else out.push(esc(m[1]) + '<span class="w" data-w="' + esc(m[2].replace(/\u2019/g, "'"))
       + '" data-ctx="' + esc(plain) + '">' + esc(m[2]) + "</span>" + esc(m[3]));
@@ -261,7 +261,10 @@ function step(delta) {
 function setSubClass() {
   const v = $("#vsub");
   v.className = "vsub" + (S.sub === "both" ? "" : S.sub === "ko" ? " hide-en" : S.sub === "en" ? " hide-ko" : " hide-en hide-ko");
-  $("#sub-lab").textContent = { both: "한/영 자막", ko: "한글 자막", en: "영어 자막", off: "자막 끔" }[S.sub];
+  const isEs = (S.cur && S.cur.lang === "es") || (typeof learnLang === "function" && learnLang() === "es");
+  $("#sub-lab").textContent = isEs
+    ? { both: "한/서 자막", ko: "한글 자막", en: "서어 자막", off: "자막 끔" }[S.sub]
+    : { both: "한/영 자막", ko: "한글 자막", en: "영어 자막", off: "자막 끔" }[S.sub];
   $("#btn-sub").classList.toggle("on", S.sub !== "both");
   const star = $("#btn-star");
   if (star) star.hidden = S.sub === "off";

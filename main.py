@@ -1076,8 +1076,8 @@ def get_progress(lang: str = ""):
 
 # ---- 북마크 / 오답노트 / 단어장
 @app.get("/api/notes")
-def get_notes():
-    return prog.notes()
+def get_notes(lang: str = ""):
+    return prog.notes(db()["videos"], filter_lang=lang)
 
 
 @app.post("/api/notes/sentence")
@@ -1100,17 +1100,21 @@ def unnote_sentence(vid: str, idx: int):
 
 @app.post("/api/notes/word")
 def note_word(payload: dict):
+    vid = str(payload.get("vid") or "")
+    v = db()["videos"].get(vid) or {}
+    lang = langs.ok(str(payload.get("lang") or v.get("lang") or "en"))
     return prog.toggle_word(str(payload.get("word") or ""),
                             str(payload.get("meaning") or ""),
                             str(payload.get("ctx") or ""),
-                            str(payload.get("vid") or ""),
+                            vid,
                             int(payload.get("idx", -1)),
-                            bool(payload.get("toggle_only")))
+                            bool(payload.get("toggle_only")),
+                            lang=lang)
 
 
 @app.get("/api/words/{word}")
-def word_info(word: str, lang: str = "en"):
-    return prog.lookup(word, lang)
+def word_info(word: str, lang: str = "en", quick: bool = False):
+    return prog.lookup(word, lang, quick=quick)
 
 
 
@@ -1133,10 +1137,7 @@ def progress_event(payload: dict):
 @app.get("/api/review")
 def review_list(lang: str = ""):
     videos = db()["videos"]
-    if (lang or "").strip():
-        target = langs.ok(lang)
-        videos = {k: v for k, v in videos.items() if langs.ok(v.get("lang")) == target}
-    return prog.review_deck(videos)
+    return prog.review_deck(videos, filter_lang=lang)
 
 
 @app.post("/api/review/grade")
