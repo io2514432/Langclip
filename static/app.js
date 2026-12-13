@@ -1776,12 +1776,27 @@ async function renderScript() {
   auMark();
 }
 
-function renderScriptEdit(v) {
+function renderScriptEdit(v, draft) {
   const box = $("#scr-body");
-  const segs = v.segs || [];
-  box.innerHTML = `<div class="scr-vt">${segs.length}문장 편집</div>` +
-    segs.map((s, i) => `
-      <div class="ed-row" data-i="${i}">
+  const rowsData = Array.isArray(draft) ? draft : (v.segs || []).map((s, i) => ({
+    orig_i: i,
+    start: Number(s.start || 0),
+    end: Number(s.end || 0),
+    en: s.en || s.text || "",
+    ko: s.ko || "",
+  }));
+
+  const readDraftFromDom = () => $$("#scr-body .ed-row").map((r) => ({
+    orig_i: r.dataset.orig === "" ? null : Number(r.dataset.orig),
+    start: Number(r.querySelector(".ed-st").value) || 0,
+    end: Number(r.querySelector(".ed-en2").value) || 0,
+    en: r.querySelector(".ed-en").value,
+    ko: r.querySelector(".ed-ko").value,
+  }));
+
+  box.innerHTML = `<div class="scr-vt">${rowsData.length}문장 편집</div>` +
+    rowsData.map((s, i) => `
+      <div class="ed-row" data-i="${i}" data-orig="${s.orig_i === null || s.orig_i === undefined ? "" : s.orig_i}">
         <div class="ed-head"><b>${i + 1}</b>
           <span class="ed-time">
             <input class="ed-st" type="number" step="0.1" min="0" value="${Number(s.start || 0).toFixed(2)}" />
@@ -1789,27 +1804,58 @@ function renderScriptEdit(v) {
             <input class="ed-en2" type="number" step="0.1" min="0" value="${Number(s.end || 0).toFixed(2)}" />
             <i>s</i>
           </span>
+          <button type="button" class="ed-del" data-del-row="${i}" aria-label="삭제">&times;</button>
         </div>
-        <input class="ed-en" value="${esc(s.en || s.text || "")}" placeholder="영어 문장" />
-        <input class="ed-ko" value="${esc(s.ko || "")}" placeholder="한국어 뜻 (없어도 됨)" />
+        <input class="ed-en" value="${esc(s.en || "")}" placeholder="외국어 문장" />
+        <input class="ed-ko" value="${esc(s.ko || "")}" placeholder="한국어 뜻" />
       </div>`).join("") +
-    `<div class="ed-actions">
+    `<button type="button" class="ed-add" id="scr-add">+ 문장 추가</button>
+    <div class="ed-actions">
       <button class="btn primary" id="scr-save">저장</button>
       <button class="btn ghost" id="scr-cancel">취소</button>
     </div>`;
+
+  $$("#scr-body [data-del-row]").forEach((btn) => {
+    btn.onclick = () => {
+      const cur = readDraftFromDom();
+      if (cur.length <= 1) return toast("최소 1문장이 필요합니다");
+      const idx = Number(btn.dataset.delRow);
+      if (idx >= 0 && idx < cur.length) cur.splice(idx, 1);
+      renderScriptEdit(v, cur);
+    };
+  });
+
+  $("#scr-add").onclick = () => {
+    const cur = readDraftFromDom();
+    const lastEnd = cur.length ? Number(cur[cur.length - 1].end || 0) : 0;
+    const st = Math.round(Math.max(0, lastEnd) * 100) / 100;
+    cur.push({ orig_i: null, start: st, end: Math.round((st + 3) * 100) / 100, en: "", ko: "" });
+    renderScriptEdit(v, cur);
+    const inputs = $$("#scr-body .ed-en");
+    const lastInput = inputs[inputs.length - 1];
+    if (lastInput) {
+      lastInput.focus();
+      try { lastInput.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+    }
+  };
+
   $("#scr-save").onclick = () => saveScriptEdit(v);
   $("#scr-cancel").onclick = () => { SCR.edit = false; SCR.q = ""; renderScript(); };
 }
 
 async function saveScriptEdit(v) {
   const rows = $$("#scr-body .ed-row");
+  if (!rows.length) return toast("최소 1문장이 필요합니다");
   const segs = rows.map((r, i) => ({
     i,
+    orig_i: r.dataset.orig === "" ? null : Number(r.dataset.orig),
     en: r.querySelector(".ed-en").value.trim(),
     ko: r.querySelector(".ed-ko").value.trim(),
     start: Number(r.querySelector(".ed-st").value) || 0,
     end: Number(r.querySelector(".ed-en2").value) || 0,
   }));
+  const empty = segs.find((s) => !s.en);
+  if (empty) return toast(`${empty.i + 1}번 문장을 입력해주세요`, 4200);
   const bad = segs.find((s) => s.end <= s.start);
   if (bad) return toast(`${bad.i + 1}번 문장의 종료 시간이 시작보다 빠릅니다`, 4200);
   const b = $("#scr-save");
@@ -1824,6 +1870,7 @@ async function saveScriptEdit(v) {
     if (i >= 0) S.videos[i] = { ...S.videos[i], segs: r.segs, n: r.n };
     if (S.cur && S.cur.id === v.id) { Object.assign(S.cur, { segs: r.segs, n: r.n }); }
     SCR.edit = false;
+    loadHome();
     toast(`대본을 저장했습니다 · ${r.n}문장`, 3000);
     renderScript();
   } catch (e) {
@@ -1867,18 +1914,64 @@ async function reloadNotes() {
 let titleTimer = 0;
 let titleAuto = "";
 function fillLangSelect() {
-  const sel = $("#sy-lang");
-  if (!sel) return;
-  const keep = sel.value;
-  sel.innerHTML = LANG_LIST.map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
-  sel.value = keep || learnLang();
+  ["#sy-lang", "#ts-lang"].forEach((id) => {
+    const sel = $(id);
+    if (!sel) return;
+    const keep = sel.value;
+    sel.innerHTML = LANG_LIST.map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
+    sel.value = keep || learnLang();
+  });
 }
 
 function openAdd() {
   if (!S.admin) return toast("이 영상은 관리자가 등록합니다", 3000);
+  $("#sheet-add-mode").hidden = false;
+}
+
+function openAddSub() {
+  $("#sheet-add-mode").hidden = true;
   fillLangSelect();
   $("#sheet-add").hidden = false;
   if (!$("#sy-url").value.trim()) setTimeout(() => $("#sy-url").focus(), 80);
+}
+
+function openAddTs() {
+  $("#sheet-add-mode").hidden = true;
+  fillLangSelect();
+  $("#sheet-add-ts").hidden = false;
+  if (!$("#ts-url").value.trim()) setTimeout(() => $("#ts-url").focus(), 80);
+}
+
+async function saveTsVideo() {
+  const url = ($("#ts-url") && $("#ts-url").value.trim()) || "";
+  const title = ($("#ts-title") && $("#ts-title").value.trim()) || "";
+  const lang = ($("#ts-lang") && $("#ts-lang").value) || learnLang();
+  const script = ($("#ts-body") && $("#ts-body").value) || "";
+  if (!url) return toast("쇼츠 주소를 입력해주세요");
+  if (!script.trim()) return toast("자막과 타임스탬프를 입력해주세요");
+  const btn = $("#btn-save-ts");
+  if (btn) btn.disabled = true;
+  try {
+    const r = await jsonPost("/api/videos", { url, title, lang, script });
+    (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
+    const tf = $("#ts-file");
+    if (tf && tf.files && tf.files[0]) {
+      try { await attachAudioFile(r.video.id, "#ts-file", "#ts-title"); }
+      catch (e2) { toast("원본 음성 연결 실패: " + e2.message, 5200); }
+    }
+    $("#sheet-add-ts").hidden = true;
+    if ($("#ts-body")) $("#ts-body").value = "";
+    if ($("#ts-url")) $("#ts-url").value = "";
+    if ($("#ts-title")) $("#ts-title").value = "";
+    if ($("#ts-title-state")) $("#ts-title-state").textContent = "";
+    await loadVideos();
+    await loadHome();
+    toast("영상을 추가했습니다", 1800);
+  } catch (e) {
+    toast("추가하지 못했습니다: " + e.message, 4000);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function saveBlocks() {
@@ -1915,32 +2008,35 @@ async function saveBlocks() {
   }
 }
 
-async function fetchTitle() {
-  const url = $("#sy-url").value.trim();
-  const state = $("#sy-title-state");
-  if (!url) return;
-  const titleEl = $("#sy-title");
-  state.textContent = "불러오는 중…";
+async function fetchTitleFor(urlSel, titleSel, stateSel) {
+  const url = ($(urlSel) && $(urlSel).value.trim()) || "";
+  const state = $(stateSel);
+  const titleEl = $(titleSel);
+  if (!url || !titleEl) return;
+  if (state) state.textContent = "불러오는 중…";
   try {
     const r = await api("/api/yt/meta?url=" + encodeURIComponent(url));
     if (r && r.title) {
       titleAuto = r.title;
       if (!titleEl.value.trim() || titleEl.value === titleAuto) titleEl.value = r.title;
-      state.textContent = r.author ? `· ${r.author}` : "";
+      if (state) state.textContent = r.author ? `· ${r.author}` : "";
       if (r.id) titleEl.dataset.yt = r.id;
-    } else {
+    } else if (state) {
       state.textContent = "· 제목을 직접 입력하세요";
     }
   } catch {
-    state.textContent = "· 제목을 직접 입력하세요";
+    if (state) state.textContent = "· 제목을 직접 입력하세요";
   }
 }
 
-function onUrlInput() {
+function fetchTitle() { return fetchTitleFor("#sy-url", "#sy-title", "#sy-title-state"); }
+function fetchTsTitle() { return fetchTitleFor("#ts-url", "#ts-title", "#ts-title-state"); }
+
+function onUrlInput(fn, urlSel) {
   clearTimeout(titleTimer);
-  const url = $("#sy-url").value.trim();
+  const url = ($(urlSel || "#sy-url") && $(urlSel || "#sy-url").value.trim()) || "";
   if (url.length < 12) return;
-  titleTimer = setTimeout(fetchTitle, 700);
+  titleTimer = setTimeout(fn || fetchTitle, 700);
 }
 
 async function startSyncFromAdd() {
@@ -1964,15 +2060,21 @@ function bind() {
   $("#tab-add").onclick = openAdd;
   $$("[data-close]").forEach((el) => (el.onclick = () => { el.closest(".sheet-wrap").hidden = true; }));
 
+  $("#btn-mode-sub").onclick = openAddSub;
+  $("#btn-mode-ts").onclick = openAddTs;
+  $("#btn-save-ts").onclick = saveTsVideo;
   $("#btn-sync-start").onclick = startSyncFromAdd;
   $("#btn-save-blocks").onclick = saveBlocks;
   const obCta = $("#ob-cta");
   if (obCta) obCta.onclick = obNext;
   const setTab = document.querySelector('.tab[data-tab="s-settings"]');
   if (setTab) setTab.addEventListener("click", () => setTimeout(renderSettings, 0));
-  $("#sy-url").addEventListener("input", onUrlInput);
+  $("#sy-url").addEventListener("input", () => onUrlInput(fetchTitle, "#sy-url"));
   $("#sy-url").addEventListener("blur", fetchTitle);
-  $("#sy-url").addEventListener("paste", () => setTimeout(onUrlInput, 60));
+  $("#sy-url").addEventListener("paste", () => setTimeout(() => onUrlInput(fetchTitle, "#sy-url"), 60));
+  $("#ts-url").addEventListener("input", () => onUrlInput(fetchTsTitle, "#ts-url"));
+  $("#ts-url").addEventListener("blur", fetchTsTitle);
+  $("#ts-url").addEventListener("paste", () => setTimeout(() => onUrlInput(fetchTsTitle, "#ts-url"), 60));
 
   $("#btn-start").onclick = () => {
     const f = S.progress && S.progress.focus;
@@ -2165,14 +2267,14 @@ function resetAddAudio() {
   const f = $("#ad-file"); if (f) f.value = "";
 }
 
-async function attachAddAudio(vid) {
+async function attachAudioFile(vid, fileSel = "#ad-file", titleSel = "#sy-title") {
   if (!vid) return;
-  const f = $("#ad-file");
+  const f = $(fileSel);
   const file = f && f.files && f.files[0];
   if (!file) throw new Error("음성 파일을 선택해주세요");
   const fd = new FormData();
   fd.append("file", file, file.name);
-  fd.append("title", (($("#sy-title") && $("#sy-title").value.trim()) || file.name).slice(0, 80));
+  fd.append("title", (($(titleSel) && $(titleSel).value.trim()) || file.name).slice(0, 80));
   fd.append("offset", "0");
   fd.append("source", "owned");
   fd.append("license", "추가 화면에서 등록");
@@ -2180,8 +2282,12 @@ async function attachAddAudio(vid) {
   await jsonPost(`/api/videos/${vid}/link-audio`, {
     audio_id: au.id, offset: 0,
   });
-  resetAddAudio();
+  if (f) f.value = "";
   toast("원본 음성을 연결했습니다", 3200);
+}
+
+async function attachAddAudio(vid) {
+  return attachAudioFile(vid, "#ad-file", "#sy-title");
 }
 window.attachAddAudio = attachAddAudio;
 

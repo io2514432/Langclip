@@ -609,7 +609,7 @@ def add_video(payload: dict, request: Request):
 
     vid = "v" + os.urandom(4).hex()
     if not blocks:
-        lang_code = str(payload.get("lang") or "en")
+        lang_code = langs.ok(str(payload.get("lang") or "en"))
         codes = sorted({lang_code} | {k for s in segs for k in (s.get("more") or {})})
     rec = {"id": vid, "yt": vid_yt,
            "title": title[:80] or f"YouTube {vid_yt}",
@@ -752,7 +752,11 @@ def patch_segs(vid: str, payload: dict, request: Request):
     cur = v.get("segs") or []
     out = []
     for i, it in enumerate(items):
-        base = cur[i] if i < len(cur) else {}
+        orig_i = it.get("orig_i")
+        if "orig_i" in it:
+            base = cur[orig_i] if isinstance(orig_i, int) and 0 <= orig_i < len(cur) else {}
+        else:
+            base = cur[i] if i < len(cur) else {}
         en = str(it.get("en", base.get("en", "")) or "").strip()[:500]
         ko = str(it.get("ko", base.get("ko", "")) or "").strip()[:500]
         try:
@@ -764,9 +768,12 @@ def patch_segs(vid: str, payload: dict, request: Request):
             raise HTTPException(422, f"{i + 1}번 문장의 종료 시간이 시작보다 뒤여야 합니다")
         if not en:
             raise HTTPException(422, f"{i + 1}번 문장의 영어가 비어 있습니다")
-        out.append({**base, "en": en, "ko": ko, "start": st, "end": en_t})
+        out.append({**base, "en": en, "ko": ko, "text": en, "start": st, "end": en_t})
     out.sort(key=lambda x: x["start"])
+    for idx, seg in enumerate(out):
+        seg["i"] = idx
     v["segs"] = out
+    v["duration"] = round(max(float(v.get("duration") or 0), out[-1]["end"]), 2)
     if "n" in v:
         v["n"] = len(out)
     d["videos"][vid] = v

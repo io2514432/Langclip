@@ -39,9 +39,9 @@ TC = r"(?:\d{1,2}:)?\d{1,2}:\d{1,2}(?:[.,]\d{1,3})?|\d+(?:\.\d+)?"
 RANGE_SEP = r"[-~–—→]"
 HEAD_TIME = re.compile(rf"^\s*#{{2,6}}\s*\[?\s*({TC})\s*\]?\s*{RANGE_SEP}\s*\[?\s*({TC})\s*\]?\s*(.*)$")
 HEAD_ONE = re.compile(rf"^\s*#{{2,6}}\s*\[?\s*({TC})\s*\]?\s*(.*)$")
-INLINE = re.compile(rf"^\s*\[?\s*({TC})\s*\]?\s*{RANGE_SEP}\s*\[?\s*({TC})\s*\]?\s*[|｜]\s*(.+)$")
+INLINE = re.compile(rf"^\s*(?:(?:[-*]|\d+[.)])\s*)?\[?\s*({TC})\s*\]?\s*{RANGE_SEP}\s*\[?\s*({TC})\s*\]?\s*[|｜]\s*(.+)$")
 INLINE_NOEND = re.compile(rf"^\s*\[?\s*({TC})\s*\]?\s*[|｜]\s*(.+)$")
-LABEL_EN = re.compile(r"^\s*(?:[-*]\s*)?(?:EN|ENG|ENGLISH|영어)\s*[:：]?\s*(.+)$", re.I)
+LABEL_EN = re.compile(r"^\s*(?:[-*]\s*)?(?:EN|ENG|ENGLISH|ES|ESP|SPANISH|영어|스페인어)\s*[:：]?\s*(.+)$", re.I)
 LABEL_KO = re.compile(r"^\s*(?:[-*]\s*)?(?:KO|KR|KOR|KOREAN|한|한국어|번역)\s*[:：]?\s*(.+)$", re.I)
 DIRECTIVE = re.compile(r"^\s*@(\w+)\s*[:=]?\s*(.*)$")
 H1 = re.compile(r"^\s*#\s+(.*)$")
@@ -130,7 +130,7 @@ def parse(md: str, default_total: float = 0.0) -> Script:
         line = raw.rstrip()
         if not line.strip():
             continue
-        if line.strip() in ("---", "***", "___"):
+        if line.strip() in ("---", "***", "___") or line.strip().startswith("```"):
             continue
 
         m = DIRECTIVE.match(line)
