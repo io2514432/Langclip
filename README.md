@@ -1,11 +1,8 @@
 # Langclip
 
 유튜브 쇼츠를 문장 단위로 따라 말하는 영어 쉐도잉 학습 앱.
-한 문장씩 듣고 → 따라 말하고 → 채점받고 → 3단계 검증으로 "외웠는지" 확인한다.
+한 문장씩 듣고 → 따라 말하고 → 채점받고 → 3단계 검증
 
-- 서버: FastAPI + librosa (피치·음색·리듬 신호처리 채점)
-- 화면: 순수 HTML/CSS/JS (프레임워크 없음), 390×844 폰 프레임
-- 유튜브는 IFrame Player 로만 재생한다. **오디오를 추출하지 않는다.**
 
 ## 처음부터 실행 (새 컴퓨터)
 
@@ -68,7 +65,3 @@ node --check static/app.js
 `python backup_data.py` 로 `data/` 스냅샷(zip)을 `backups/` 에 남긴다. 기본 14개 보관.
 `start.bat` 을 실행하면 하루 1회 자동으로 백업된다 (이미 오늘 백업이 있으면 건너뜀).
 학습기록(채점 이력)은 `data/progress.db` (SQLite) 에 쌓인다.
-
-## 비밀
-
-`ADMIN_TOKEN` 은 환경변수 또는 `data/admin_token.txt` 에서 읽는다. 둘 다 git 에 올리지 않는다.
