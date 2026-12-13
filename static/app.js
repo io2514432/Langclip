@@ -90,7 +90,12 @@ function renderSettings() {
           </div>
         </div>`;
       const lo = $("#btn-logout");
-      if (lo) lo.onclick = logoutAccount;
+      if (lo) lo.onclick = () => openConfirmPop({
+        html: "로그아웃 하시겠습니까?",
+        cancelText: "취소",
+        okText: "로그아웃",
+        onOk: logoutAccount,
+      });
     } else {
       ab.innerHTML = `<div class="sec-title" style="margin-top:14px">계정</div>
         <div class="set-group">
@@ -112,11 +117,22 @@ function renderSettings() {
     </button>`).join("") + `</div>`;
   box.querySelectorAll("[data-set]").forEach((el) => {
     el.onclick = () => {
-      setLearnLang(el.dataset.set);
-      renderSettings();
-      renderVideos();
-      loadHome();
-      reloadNotes();
+      const code = el.dataset.set;
+      if (!code || code === learnLang()) return;
+      const found = LANG_LIST.find((x) => x.code === code);
+      const name = found ? found.name : code;
+      openConfirmPop({
+        html: `학습 언어를 <b>${esc(name)}</b>로 변경하시겠습니까?<br />선택한 언어에 해당하는 영상만 표시됩니다.`,
+        cancelText: "취소",
+        okText: "변경",
+        onOk: () => {
+          setLearnLang(code);
+          renderSettings();
+          renderVideos();
+          loadHome();
+          reloadNotes();
+        },
+      });
     };
   });
   const tb = $("#set-tour");
@@ -2435,8 +2451,8 @@ function applyPlayRate(r) {
       S.player.setPlaybackRate(rate);
     }
   } catch {}
-  const lab = document.getElementById("speed-lab");
-  if (lab) lab.textContent = rate === 1 ? "1.0x" : rate + "x";
+  const val = document.getElementById("speed-val");
+  if (val) val.textContent = rate === 1 ? "1.0x" : rate + "x";
   const btn = document.getElementById("btn-speed");
   if (btn) btn.classList.toggle("on", rate !== 1);
 }
@@ -2454,7 +2470,7 @@ const RK = { tab: "medals", data: null };
 function rkBadgeHtml(rank) {
   if (rank >= 1 && rank <= 3) {
     const fill = rank === 1 ? "#F5B301" : (rank === 2 ? "#94A3B8" : "#CD7F32");
-    return `<span class="rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M2 17.5L4 5.5l6.5 4.8L14 2.5l3.5 7.8L24 5.5l2 12z" fill="${fill}"/><rect x="3" y="18.8" width="22" height="2" rx="1" fill="${fill}"/><text x="14" y="15.4" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">${rank}</text></svg></span>`;
+    return `<span class="rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M3.5 19.5L2 6.5l6.8 5.2L14 4l5.2 7.7L26 6.5l-1.5 13z" fill="${fill}" stroke="${fill}" stroke-width="1.5" stroke-linejoin="round"/><text x="14" y="16.8" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">${rank}</text></svg></span>`;
   }
   return `<span class="rk-badge"><span class="rk-num">${rank}</span></span>`;
 }
@@ -2474,7 +2490,7 @@ function renderRanking() {
       : `<div class="rk-empty">아직 등록된 계정이 없습니다</div>`;
   }
   if (upd) {
-    upd.textContent = rows.length && data.updated_at ? `최종 업데이트 : ${data.updated_at}` : "";
+    upd.textContent = RK.tab === "medals" ? "메달은 영상당 최대 1개만 집계됩니다." : "";
   }
   if (bar) {
     const mine = data.me && data.me[RK.tab];
@@ -2616,6 +2632,25 @@ function stopTestTimer() {
   if (TQ.timer) { clearInterval(TQ.timer); TQ.timer = 0; }
   const prog = document.getElementById("vf-prog");
   if (prog) prog.classList.remove("low");
+}
+
+function openConfirmPop({ html, okText, cancelText, onOk }) {
+  const pop = document.getElementById("test-pop");
+  if (!pop) return onOk && onOk();
+  const msg = document.getElementById("tpop-msg");
+  const lim = document.getElementById("tpop-limit");
+  const cancel = document.getElementById("tpop-cancel");
+  const ok = document.getElementById("tpop-ok");
+  const acts = document.getElementById("tpop-acts");
+  const bg = document.getElementById("tpop-bg");
+  pop.dataset.kind = "confirm";
+  if (msg) msg.innerHTML = html || "";
+  if (lim) lim.hidden = true;
+  if (acts) acts.classList.remove("single");
+  if (cancel) { cancel.hidden = false; cancel.textContent = cancelText || "취소"; cancel.onclick = () => { pop.hidden = true; }; }
+  if (bg) bg.onclick = () => { pop.hidden = true; };
+  if (ok) { ok.textContent = okText || "확인"; ok.onclick = () => { pop.hidden = true; if (onOk) onOk(); }; }
+  pop.hidden = false;
 }
 
 function openTestStartPop(mode) {

@@ -2679,3 +2679,8 @@ body{
 .rk-me-bar[hidden]{display:none}
 .rk-me-bar .rk-id{font-weight:800}
 .rk-me-bar .rk-val{color:#0F172A;font-weight:800}
+
+/* ================= v8.14.60 · 배속 숫자 배지 ================= */
+.speed-badge{display:inline-flex;align-items:center;justify-content:center;min-width:35px;height:22px;padding:0 5px;border:1.75px solid currentColor;border-radius:6px;font-size:10.5px;font-weight:850;line-height:1;letter-spacing:-.03em;color:#fff;font-variant-numeric:tabular-nums;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+.rail.on .speed-badge{color:#7BD8FF}
+@media (max-height:740px){.speed-badge{min-width:31px;height:19px;font-size:9.5px;padding:0 4px}}
