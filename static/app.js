@@ -383,7 +383,7 @@ function renderHome() {
   const f = p.focus;
   const st = p.streak || { days: 0, week: [] };
 
-  setStreak(st.days);
+  setStreak(st.days, st.today_done);
   
   
 
@@ -398,9 +398,8 @@ function renderHome() {
   if (f) {
     if (ft) ft.textContent = f.title || "오늘의 쇼츠";
     if (fm) fm.textContent = `문장 ${f.segs}개`;
-    const done = !!f.complete;
     $("#btn-start").disabled = false;
-    $("#btn-start").textContent = done ? "다시 연습하기" : "학습 시작하기";
+    $("#btn-start").textContent = "영상 학습하기";
     const fi = $("#focus-img");
     if (fi) fi.src = `https://i.ytimg.com/vi/${esc(f.yt)}/hqdefault.jpg`;
     const fc = $("#focus-card"); if (fc) fc.classList.remove("empty");
@@ -408,7 +407,7 @@ function renderHome() {
     if (ft) ft.textContent = "아직 등록된 영상이 없습니다";
     if (fm) fm.textContent = "추가 탭에서 쇼츠를 등록해주세요";
     $("#btn-start").disabled = true;
-    $("#btn-start").textContent = "시작하기";
+    $("#btn-start").textContent = "영상 학습하기";
     const fi0 = $("#focus-img"); if (fi0) fi0.removeAttribute("src");
     const fc0 = $("#focus-card"); if (fc0) fc0.classList.add("empty");
   }
@@ -3574,7 +3573,7 @@ window.addEventListener("resize", () => { if ($("#s-play").classList.contains("i
 
 
 /* ================= v4.4 UI 유틸 ================= */
-function setStreak(days) {
+function setStreak(days, todayDone) {
   const n = Number(days) || 0;
   const badge = $("#head-streak");
   const num = $("#head-streak-n");
@@ -3582,7 +3581,9 @@ function setStreak(days) {
   if (badge) badge.classList.toggle("on", n > 0);
   const b = $("#streak-days");
   if (b) {
-    b.textContent = n > 0 ? n + "일째 연속 학습 중" : "오늘의 추천 영상을 확인해보세요!";
+    if (n > 0 && todayDone) b.textContent = n + "일째 연속 학습 중";
+    else if (n > 0) b.textContent = (n + 1) + "일째 연속 학습에 도전하세요!";
+    else b.textContent = "오늘의 추천 영상을 확인해보세요!";
     b.classList.toggle("is-zero", n === 0);
   }
 }

@@ -2713,3 +2713,6 @@ body{
 .tcele-med-ic.gold{color:#F5B301}
 .tcele-t{margin:0 0 18px;font-size:17px;font-weight:850;color:#0F172A;letter-spacing:-.02em}
 .tcele-cta{width:100%;height:46px;margin:0;border:0;border-radius:12px;background:var(--brand,#0095F6);color:#fff;font-size:14.5px;font-weight:750;cursor:pointer;background-image:none !important;box-shadow:none !important}
+
+/* ================= v8.14.63 · 플레이어 문장 위치 캡슐 여백 ================= */
+.vcount{padding:4px 10px !important;background:rgba(8,20,32,.32) !important;border-radius:999px;backdrop-filter:blur(6px);line-height:1.2;color:rgba(255,255,255,.86) !important;font-variant-numeric:tabular-nums}
