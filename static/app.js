@@ -940,12 +940,14 @@ const TM = { acc: 0, secs: 0, act: 0, started: 0 };
 
 function goalState() {
   const st = (S.cur && S.cur.stage) || {};
+  const n = st.n || ((S.cur && S.cur.n) || 0);
   return {
     secs: Math.max(TM.secs, st.secs || 0),
     goal: st.goal || 180,
     listen: st.listen || 0,
-    n: st.n || ((S.cur && S.cur.n) || 0),
+    n,
     shadow: st.shadow || 0,
+    shadowGoal: st.shadow_goal || (n > 0 ? Math.min(3, n) : 3),
   };
 }
 
@@ -961,12 +963,12 @@ function setDonut(el, pct) {
 const GOAL_DESC = {
   time: "학습 시간 링을 완성해보세요!",
   listen: "대본을 끝까지 들어보세요!",
-  shadow: "섀도잉 한 문장을 해보세요!"
+  shadow: "섀도잉 3문장을 해보세요!"
 };
 
 function goalNoteText(k, g) {
   const t = `${Math.floor(g.secs / 60)}:${String(g.secs % 60).padStart(2, "0")}/3:00`;
-  const val = { time: t, listen: `${g.listen}/${g.n}`, shadow: `${Math.min(1, g.shadow)}/1` };
+  const val = { time: t, listen: `${g.listen}/${g.n}`, shadow: `${Math.min(g.shadowGoal, g.shadow)}/${g.shadowGoal}` };
   if (!GOAL_DESC[k]) return "";
   return `${GOAL_DESC[k]} ${val[k]}`;
 }
@@ -978,7 +980,7 @@ function paintGoals() {
   const g = goalState();
   const pt = Math.min(1, g.secs / g.goal);
   const pl = g.n ? Math.min(1, g.listen / g.n) : 0;
-  const ps = Math.min(1, g.shadow / 1);
+  const ps = Math.min(1, g.shadow / Math.max(1, g.shadowGoal));
   setDonut($("#goal-time"), pt);
   setDonut($("#goal-listen"), pl);
   setDonut($("#goal-shadow"), ps);
@@ -993,7 +995,7 @@ function paintGoals() {
   const ln = $("#gl-listen-v");
   if (ln) ln.textContent = `${g.listen} / ${g.n}`;
   const sh = $("#gl-shadow-v");
-  if (sh) sh.textContent = `${Math.min(1, g.shadow)} / 1`;
+  if (sh) sh.textContent = `${Math.min(g.shadowGoal, g.shadow)} / ${g.shadowGoal}`;
   const note = $("#goal-note"), vb = $(".vbottom");
   if (note) {
     const k = S.goalSel || "";
@@ -1060,8 +1062,8 @@ function studyTick() {
   if (!$("#s-play").classList.contains("is-active")) return;
   if (document.visibilityState !== "visible") return;
   const playing = (() => { try { return S.player.getPlayerState() === 1; } catch { return false; } })();
-  const active = playing || (performance.now() - TM.act < 45000);
-  if (!active) return;
+  const shadowing = typeof SH !== "undefined" && SH.phase !== "idle" && SH.phase !== "done";
+  if (!playing && !shadowing) return;
   TM.secs += 1;
   TM.acc += 1;
   paintGoals();
@@ -3249,22 +3251,27 @@ async function tqResult() {
     }
   } catch (e) {}
 
-  if (pass) setTimeout(() => tqCelebrate(pct, okN, n, best), 320);
+  if (pass) setTimeout(() => tqCelebrate(TQ.mode), 320);
 }
 
-function tqCelebrate(pct, okN, n, best) {
+const MEDAL_POP = {
+  beginner: { cls: "bronze", title: "동메달 획득!" },
+  inter: { cls: "silver", title: "은메달 획득!" },
+  recall: { cls: "gold", title: "금메달 획득!" },
+};
+
+function tqCelebrate(mode) {
   const box = $("#tcele");
   if (!box || !S.cur) return;
-  $("#tcele-num").textContent = pct;
-  $("#tcele-t").textContent = "학습 완료";
-  $("#tcele-ok").textContent = `${okN} / ${n}`;
-  $("#tcele-mode").textContent = TQ_NAME[TQ.mode].split(" ")[0];
-  $("#tcele-best").textContent = best ? best + "점" : pct + "점";
+  const m = MEDAL_POP[mode] || MEDAL_POP[TQ.mode] || MEDAL_POP.beginner;
+  const med = document.getElementById("tcele-med");
+  if (med) med.innerHTML = `<svg class="tcele-med-ic ${m.cls}" aria-hidden="true"><use href="#i-medal"/></svg>`;
+  $("#tcele-t").textContent = m.title;
   box.hidden = false;
-  $("#tcele-cta").onclick = () => { box.hidden = true; exitVerify(false); };
-  const homeBtn = $("#tcele-home");
-  if (homeBtn) homeBtn.onclick = () => { box.hidden = true; goHome(); };
-  $("#tcele-x").onclick = () => { box.hidden = true; };
+  const close = () => { box.hidden = true; };
+  $("#tcele-cta").onclick = close;
+  const bg = document.getElementById("tcele-bg");
+  if (bg) bg.onclick = close;
 }
 
 
@@ -3704,6 +3711,8 @@ stopAudioBar = function () {
     }
     const ob = $("#ob");
     if (ob && !ob.hidden) { obClose(); return true; }
+    const tcele = document.getElementById("tcele");
+    if (tcele && !tcele.hidden) { tcele.hidden = true; return true; }
     const cele = $("#cele");
     if (cele && !cele.hidden) { cele.hidden = true; return true; }
     const wp = $("#word-pop");

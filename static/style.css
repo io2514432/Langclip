@@ -2703,3 +2703,13 @@ body{
 #s-play .vstage.swv-in-down > .vframe,#s-play .vstage.swv-in-down > .vbottom,#s-play .vstage.swv-in-down > .vtop{transform:translateY(-28px);opacity:0;transition:none}
 
 #abar-loop.on{background:var(--brand,#0095F6);color:#fff;box-shadow:none}
+
+/* ================= v8.14.62 · 메달 획득 팝업 ================= */
+.tcele-box{width:min(84vw,296px);padding:28px 22px 20px;border-radius:18px;background:#fff;border:1px solid #E5E9EF;text-align:center;box-shadow:none !important}
+.tcele-med{display:grid;place-items:center;margin:0 auto 12px}
+.tcele-med-ic{width:54px;height:54px;display:block}
+.tcele-med-ic.bronze{color:#CD7F32}
+.tcele-med-ic.silver{color:#94A3B8}
+.tcele-med-ic.gold{color:#F5B301}
+.tcele-t{margin:0 0 18px;font-size:17px;font-weight:850;color:#0F172A;letter-spacing:-.02em}
+.tcele-cta{width:100%;height:46px;margin:0;border:0;border-radius:12px;background:var(--brand,#0095F6);color:#fff;font-size:14.5px;font-weight:750;cursor:pointer;background-image:none !important;box-shadow:none !important}

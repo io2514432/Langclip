@@ -977,7 +977,7 @@ function renderVerifyResult() {
     const okN = rows.filter((x) => !x.lost).length;
     const bb = tqSave("recall", score);
     if (S.cur) S.cur.complete = true;
-    tqCelebrate(score, okN, rows.length, bb || score);
+    tqCelebrate("recall");
   }, 340);
   $("#tr-again").onclick = () => {
     clearInterval(window.__vrStop);

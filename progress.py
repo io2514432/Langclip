@@ -334,19 +334,33 @@ def completed_count() -> int:
 
 
 def _done_days() -> set[str]:
-    """학습 완료한 날짜 = 암송(백지테스트) 통과일 ∪ 오늘 학습(Stage 1) 달성일."""
-    days: set[str] = set()
-    for r in _verifies().values():
-        if not r.get("ok"):
-            continue
-        d = _day_of(r.get("done_at") or r.get("at") or "")
-        if d:
-            days.add(d)
+    """학습 완료한 날짜 = 오늘 학습(Stage 1: 학습시간·대본청취·섀도잉) 달성일. (테스트 통과 제외)"""
     try:
-        days |= stage_days()
+        return stage_days()
     except NameError:
-        pass
-    return days
+        return set()
+
+
+def _best_streak_of(done: set[str]) -> int:
+    """역대 최고 연속 학습 일수를 계산한다."""
+    parsed = []
+    for ds in done:
+        try:
+            parsed.append(date.fromisoformat(ds))
+        except Exception:
+            continue
+    if not parsed:
+        return 0
+    parsed.sort()
+    best = cur = 1
+    for i in range(1, len(parsed)):
+        if (parsed[i] - parsed[i - 1]).days == 1:
+            cur += 1
+            if cur > best:
+                best = cur
+        elif parsed[i] != parsed[i - 1]:
+            cur = 1
+    return best
 
 
 def streak() -> dict:
@@ -366,12 +380,13 @@ def streak() -> dict:
         week.append({"label": labels[i], "date": d.isoformat(),
                      "done": d.isoformat() in done, "is_today": d == today,
                      "is_future": d > today})
-    return {"days": n, "today_done": today.isoformat() in done,
+    return {"days": n, "best": _best_streak_of(done),
+            "today_done": today.isoformat() in done,
             "week": week, "total_days": len(done)}
 
 
 def ranking_stats_for(uid: str) -> tuple[int, int]:
-    """지정 계정의 (메달 보유 영상 수[영상당 최대 1개], 연속 학습 일수)를 반환한다."""
+    """지정 계정의 (메달 보유 영상 수[영상당 최대 1개], 역대 최고 연속 학습 일수)를 반환한다."""
     tok = _UID.set(uid if _UID_RE.match((uid or "").strip()) else "")
     try:
         vers = _verifies()
@@ -382,8 +397,8 @@ def ranking_stats_for(uid: str) -> tuple[int, int]:
             st = rec.get("stages") or {}
             if rec.get("ok") or any(isinstance(st.get(k), dict) and st[k].get("passed") for k in MEDAL_OF):
                 medals_n += 1
-        streak_n = int((streak() or {}).get("days") or 0)
-        return medals_n, streak_n
+        best_n = int((streak() or {}).get("best") or 0)
+        return medals_n, best_n
     finally:
         _UID.reset(tok)
 
@@ -993,6 +1008,7 @@ def _stage() -> dict:
 
 
 GOAL_SECS = 180
+SHADOW_GOAL = 3
 
 
 def stage_of(vid: str, n_segs: int = 0) -> dict:
@@ -1001,18 +1017,19 @@ def stage_of(vid: str, n_segs: int = 0) -> dict:
     sh = len(rec.get("shadow") or [])
     secs = int(rec.get("secs", 0))
     n = int(n_segs or 0)
+    s_goal = min(SHADOW_GOAL, n) if n > 0 else SHADOW_GOAL
     time_ok = secs >= GOAL_SECS
     listen_ok = bool(n) and hear >= n
-    shadow_ok = sh >= 1
-    return {"listen": hear, "shadow": sh, "n": n, "secs": min(secs, GOAL_SECS),
-            "goal": GOAL_SECS, "time_ok": time_ok,
+    shadow_ok = sh >= s_goal
+    return {"listen": hear, "shadow": sh, "shadow_goal": s_goal, "n": n,
+            "secs": min(secs, GOAL_SECS), "goal": GOAL_SECS, "time_ok": time_ok,
             "listen_ok": listen_ok, "shadow_ok": shadow_ok,
             "stage1": bool(rec.get("ok")) or (time_ok and listen_ok and shadow_ok)}
 
 
 def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
     """Stage 1(오늘 학습) 진행 기록.
-    조건 = 대본 전체 1회 청취(문장별) + 섀도잉 1문장 이상."""
+    조건 = 학습시간 3분 + 대본 전체 1회 청취 + 섀도잉 3문장 이상."""
     d = _stage()
     day = _today().isoformat()
     d.setdefault(day, {})
@@ -1030,10 +1047,11 @@ def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
         if i >= 0 and i not in rec[key]:
             rec[key].append(i)
     n = int(n_segs or 0)
-    if n > 0 and len(rec["listen"]) >= n and len(rec["shadow"]) >= 1 and int(rec.get("secs", 0)) >= GOAL_SECS:
+    s_goal = min(SHADOW_GOAL, n) if n > 0 else SHADOW_GOAL
+    if n > 0 and len(rec["listen"]) >= n and len(rec["shadow"]) >= s_goal and int(rec.get("secs", 0)) >= GOAL_SECS:
         rec["ok"] = True
     d[day][vid] = rec
-    while len(d) > 90:
+    while len(d) > 3650:
         d.pop(sorted(d)[0], None)
     _save(_p(STAGE), d)
     return stage_of(vid, n)

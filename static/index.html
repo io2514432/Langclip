@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.61" />
+<link rel="stylesheet" href="/style.css?v=8.14.62" />
 </head>
 <body>
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
@@ -721,7 +721,7 @@
         <div class="gl-list">
           <div class="gl-row" id="gl-time">
             <span class="gl-ic"><svg class="ic xs"><use href="#i-timer"/></svg></span>
-            <span class="gl-tx"><b>학습 시간 3분</b><em>영상을 보거나 자막을 조작하는 동안 채워집니다.</em></span>
+            <span class="gl-tx"><b>학습 시간 3분</b><em>영상을 재생하거나 섀도잉하는 동안 채워집니다.</em></span>
             <span class="gl-v" id="gl-time-v">0:00</span>
           </div>
           <div class="gl-row" id="gl-listen">
@@ -731,28 +731,21 @@
           </div>
           <div class="gl-row" id="gl-shadow">
             <span class="gl-ic"><svg class="ic xs"><use href="#i-mic"/></svg></span>
-            <span class="gl-tx"><b>섀도잉 1문장</b><em>따라 말하고 채점이 끝나면 완료됩니다.</em></span>
-            <span class="gl-v" id="gl-shadow-v">0 / 1</span>
+            <span class="gl-tx"><b>섀도잉 3문장</b><em>따라 말하고 채점이 끝나면 완료됩니다.</em></span>
+            <span class="gl-v" id="gl-shadow-v">0 / 3</span>
           </div>
         </div>
         <button class="btn text" data-close>닫기</button>
       </div>
     </div>
 
-    <!-- ===== 오늘 완료 축하 ===== -->
+    <!-- ===== 메달 획득 축하 ===== -->
     <div class="tcele" id="tcele" hidden>
-      <div class="tcele-bg"></div>
-      <div class="tcele-box" id="tcele-box">
-        <button class="tcele-x" id="tcele-x" aria-label="결과 보기">&#10005;</button>
-        <div class="tcele-score"><b id="tcele-num">0</b><small>점</small></div>
-        <div class="tcele-t" id="tcele-t">학습 완료</div>
-        <div class="tcele-rows">
-          <div class="tcele-r"><span>정답</span><b id="tcele-ok">0 / 0</b></div>
-          <div class="tcele-r"><span>난이도</span><b id="tcele-mode">-</b></div>
-          <div class="tcele-r"><span>이 쇼츠 최고 기록</span><b id="tcele-best">-</b></div>
-        </div>
-        <button class="tcele-cta" id="tcele-cta">닫기</button>
-        <button class="tcele-home" id="tcele-home">홈으로</button>
+      <div class="tcele-bg" id="tcele-bg"></div>
+      <div class="tcele-box" id="tcele-box" role="dialog" aria-modal="true">
+        <div class="tcele-med" id="tcele-med"></div>
+        <div class="tcele-t" id="tcele-t">동메달 획득!</div>
+        <button type="button" class="tcele-cta" id="tcele-cta">확인</button>
       </div>
     </div>
     <div class="tpop" id="test-pop" hidden>
@@ -875,12 +868,12 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.14.61"></script>
-<script src="/player.js?v=8.14.61"></script>
-<script src="/light.js?v=8.14.61"></script>
-<script src="/copycat.js?v=8.14.61"></script>
-<script src="/scoring.js?v=8.14.61"></script>
-<script src="/app.js?v=8.14.61"></script>
-<script src="/sync.js?v=8.14.61"></script>
+<script src="/util.js?v=8.14.62"></script>
+<script src="/player.js?v=8.14.62"></script>
+<script src="/light.js?v=8.14.62"></script>
+<script src="/copycat.js?v=8.14.62"></script>
+<script src="/scoring.js?v=8.14.62"></script>
+<script src="/app.js?v=8.14.62"></script>
+<script src="/sync.js?v=8.14.62"></script>
 </body>
 </html>
