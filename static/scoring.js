@@ -935,6 +935,8 @@ function renderVerifyResult() {
   if (typeof stopTestTimer === "function") stopTestTimer();
   const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = "";
   const progEl = document.getElementById("vf-prog"); if (progEl) progEl.textContent = "";
+  const g0 = $("#vfgauge"); if (g0) g0.hidden = true;
+  const feed = $("#vf-feed"); if (feed) feed.hidden = true;
   const r = VF.result || {};
   const rc = (r.stages || {}).recall || {};
   const rows = rc.rows || [];
@@ -958,9 +960,6 @@ function renderVerifyResult() {
             ${ko ? `<span>${esc(ko)}</span>` : ""}
             <div class="tq-line-en">${recallLineHtml(ln.ans)}</div>
           </span>
-          <button type="button" class="vr-spk" data-i="${x.i}" aria-label="발음 듣기">
-            <svg class="ic"><use href="#i-sound"/></svg>
-          </button>
         </div>`;
       }).join("")}
     </div>
@@ -970,9 +969,6 @@ function renderVerifyResult() {
     </div>`;
   const foot = $("#vf-foot");
   if (foot) foot.hidden = true;
-  $$("#vf-body .vr-spk").forEach((b) => {
-    b.onclick = () => playResultSeg(+b.dataset.i);
-  });
   if (r.passed) setTimeout(() => {
     const okN = rows.filter((x) => !x.lost).length;
     const bb = tqSave("recall", score);

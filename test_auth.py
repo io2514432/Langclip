@@ -69,28 +69,26 @@ def main_test() -> None:
     assert r2["account"]["uid"] != uid_grace
     print(f"  ✓ 계정 로그인 성공 (Grace={uid_grace[:8]}..., 민수={r2['account']['uid'][:8]}...)")
 
-    # 4) 각자 문장/단어 북마크 + 학습 이벤트 저장 -> 서로 완전히 분리
-    c1.post("/api/notes/sentence", json={"vid": "v1", "idx": 0, "note": "Grace note"}).raise_for_status()
+    # 4) 각자 단어 북마크 + 학습 이벤트 저장 -> 서로 완전히 분리
     c1.post("/api/notes/word", json={"word": "faith", "meaning": "믿음", "ctx": "Walk by faith", "vid": "v1", "idx": 0}).raise_for_status()
     c1.post("/api/progress/event", json={"vid": "v1", "kind": "listen", "idx": 0}).raise_for_status()
     c1.post("/api/videos/v1/segments/0/score", data={"local_total": "85"}).raise_for_status()
 
-    c2.post("/api/notes/sentence", json={"vid": "v1", "idx": 1, "note": "민수 메모"}).raise_for_status()
+    c2.post("/api/notes/word", json={"word": "grace", "meaning": "은혜", "ctx": "Amazing grace", "vid": "v1", "idx": 0}).raise_for_status()
 
     n1 = c1.get("/api/notes").json()
     n2 = c2.get("/api/notes").json()
-    assert len(n1["sentences"]) == 1 and n1["sentences"][0]["idx"] == 0, n1
+    assert n1["sentences"] == [] and n2["sentences"] == [], (n1, n2)
     assert len(n1["words"]) == 1 and n1["words"][0]["word"] == "faith", n1
-    assert len(n2["sentences"]) == 1 and n2["sentences"][0]["idx"] == 1, n2
-    assert len(n2["words"]) == 0, n2
+    assert len(n2["words"]) == 1 and n2["words"][0]["word"] == "grace", n2
 
     p1 = c1.get("/api/progress").json()
     p2 = c2.get("/api/progress").json()
     assert p1["focus"]["stage"]["listen"] == 1 and p1["total_attempts"] == 1, p1
     assert p2["focus"]["stage"]["listen"] == 0 and p2["total_attempts"] == 0, p2
-    print("  ✓ 북마크·단어·학습진도 계정별 완전 분리 확인")
+    print("  ✓ 단어 북마크·학습진도 계정별 완전 분리 확인")
 
-    # 5) 로그아웃 후 소문자("grace")로 다시 로그인해도 기존 기록 유지
+    # 5) 로그아웃 후 소문자("grace")로 다시 로그인해도 기존 기록 유지 (레거시 문장 북마크 미노출)
     c1.post("/api/auth/logout").raise_for_status()
     me_out = c1.get("/api/auth/me").json()
     assert me_out["logged_in"] is False and me_out["account"] is None, me_out
@@ -98,8 +96,10 @@ def main_test() -> None:
     r_re = c1.post("/api/auth/login", json={"id": "grace"}).json()
     assert r_re["ok"] and r_re["is_new"] is False and r_re["account"]["uid"] == uid_grace, r_re
     n_re = c1.get("/api/notes").json()
-    assert len(n_re["sentences"]) == 1 and n_re["sentences"][0]["note"] == "Grace note", n_re
-    print("  ✓ 로그아웃 및 대소문자 무시 재로그인 후 기록 복원 확인")
+    assert len(n_re["words"]) == 1 and n_re["words"][0]["word"] == "faith", n_re
+    rev_all = c1.get("/api/review").json()
+    assert rev_all["n_sent"] == 0 and all(c["kind"] == "word" for c in rev_all["cards"]), rev_all
+    print("  ✓ 로그아웃 및 대소문자 무시 재로그인 후 단어 기록 복원 확인")
 
     # 6) 계정별 학습 언어 저장 및 언어별 홈/복습 필터링 확인
     c1.post("/api/auth/lang", json={"lang": "es"}).raise_for_status()

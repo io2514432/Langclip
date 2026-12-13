@@ -2718,3 +2718,37 @@ body{
 
 /* ================= v8.14.63 · 플레이어 문장 위치 캡슐 여백 ================= */
 .vcount{padding:4px 10px !important;background:rgba(8,20,32,.32) !important;border-radius:999px;backdrop-filter:blur(6px);line-height:1.2;color:rgba(255,255,255,.86) !important;font-variant-numeric:tabular-nums}
+
+/* ================= v8.14.66 · 북마크 완료 정렬 · 고급 단계별 테스트 · 영상 수정 · 목록 개수 ================= */
+.ak-top{position:relative;justify-content:space-between;min-height:48px}
+.ak-i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;pointer-events:none}
+.ak-fin-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;
+  padding:12px 18px calc(18px + env(safe-area-inset-bottom,0px));background:#F7FAFD}
+.ak-fin-bar .btn{width:100%;height:48px;min-height:48px;margin:0;padding:0 12px;border-radius:13px;
+  font-size:14px;font-weight:750;letter-spacing:-.01em;background-image:none !important;box-shadow:none !important}
+.ak-fin-bar .btn.primary{background-color:var(--brand,#0095F6);color:#fff;border:0}
+.ak-fin-bar .btn.primary:active{background-color:#0082D9}
+.ak-fin-bar .btn.ghost{background-color:#EEF2F6;color:#334155;border:1px solid #E2E8F0}
+.ak-fin-bar .btn.ghost:active{background-color:#E2E8F0}
+
+.vf-feed-s[hidden]{display:none !important}
+.vf-feed:not(.no) .vf-feed-t{margin-bottom:10px}
+
+.tq-full{width:100%;min-height:108px;padding:13px 14px;border:1.5px solid #DCE5EE;border-radius:13px;
+  background:#fff;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;line-height:1.6;
+  resize:none;outline:none;box-shadow:none;background-image:none;transition:border-color .16s,background .16s}
+.tq-full:focus{border-color:var(--brand,#0095F6)}
+.tq-full.req{border-color:#F06A5E;background:#FFF5F4}
+.tq-full.ok{border-color:#22B884;background:#F1FCF7;color:#15803D}
+.tq-full.no{border-color:#F97362;background:#FFF4F2;color:#C2410C}
+
+.ed-meta{display:flex;flex-direction:column;gap:8px;padding:12px 13px;margin-bottom:12px;
+  border-radius:13px;background:#fff;border:1px solid #E5E9EF}
+.ed-meta-row{display:flex;flex-direction:column;gap:4px}
+.ed-meta-lab{font-size:11px;font-weight:750;color:#64748B}
+.ed-meta-in,.ed-meta-sel{width:100%;height:40px;padding:0 11px;border:1px solid #DCE5EE;
+  border-radius:10px;background:#F8FAFC;color:var(--ink);font-family:inherit;font-size:13.5px;
+  font-weight:650;outline:none;box-shadow:none}
+.ed-meta-in:focus,.ed-meta-sel:focus{border-color:var(--brand,#0095F6);background:#fff}
+
+.sec-title.list-count{font-size:12.5px;font-weight:750;color:#64748B;margin:12px 0 8px}

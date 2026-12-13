@@ -230,12 +230,6 @@ function renderSeg() {
     w.onclick = () => openWord(w.dataset.w, w.dataset.ctx, w.dataset.ko || "");
   });
   fitSub();
-
-  const marked = (S.notes.sentences || []).some((n) => n.vid === v.id && n.idx === S.idx);
-  const star = $("#btn-star");
-  star.innerHTML = ic("i-star");
-  star.classList.toggle("on", marked);
-  star.hidden = S.sub === "off";
 }
 
 function wordsHTML(text, phrases) {
@@ -326,8 +320,6 @@ function setSubClass() {
     ? { both: "한/서 자막", ko: "한글 자막", en: "서어 자막", off: "자막 끔" }[S.sub]
     : { both: "한/영 자막", ko: "한글 자막", en: "영어 자막", off: "자막 끔" }[S.sub];
   $("#btn-sub").classList.toggle("on", S.sub !== "both");
-  const star = $("#btn-star");
-  if (star) star.hidden = S.sub === "off";
 }
 
 function cycleSub() {
@@ -343,16 +335,5 @@ function toggleRepeat() {
   $("#loop-lab").textContent = S.repeat ? "반복 중" : "반복";
   $("#btn-repeat").classList.toggle("on", S.repeat);
   toast(S.repeat ? "이 문장이 끝나면 자동으로 다시 시작합니다" : "반복을 껐습니다");
-}
-
-async function toggleStar() {
-  if (SH.phase !== "idle") return;
-  if (!S.cur) return;
-  try {
-    const r = await jsonPost("/api/notes/sentence", { vid: S.cur.id, idx: S.idx });
-    await reloadNotes();
-    $("#btn-star").classList.toggle("on", r.bookmarked);
-    toast(r.bookmarked ? "북마크에 저장했습니다" : "북마크에서 삭제했습니다");
-  } catch (e) { toast("저장 실패: " + e.message, 3800); }
 }
 

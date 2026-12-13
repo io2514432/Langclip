@@ -449,7 +449,18 @@ def progress(videos: dict) -> dict:
 # ---------------------------------------------------------------- notes
 def _notes() -> dict:
     n = _load(_p("notes.json"), {})
-    n.setdefault("sentences", {})
+    if n.get("sentences"):
+        n["sentences"] = {}
+        n.setdefault("words", {})
+        _save_notes(n)
+        r = _load(_p("review.json"), {})
+        if isinstance(r, dict):
+            skeys = [k for k in r if str(k).startswith("s:")]
+            if skeys:
+                for k in skeys:
+                    r.pop(k, None)
+                _save(_p("review.json"), r)
+    n["sentences"] = {}
     n.setdefault("words", {})
     return n
 
@@ -503,15 +514,12 @@ def _item_lang(entry: dict, videos: dict | None = None) -> str:
 def notes(videos: dict | None = None, filter_lang: str = "") -> dict:
     n = _notes()
     target = langs.ok(filter_lang) if (filter_lang or "").strip() else ""
-    s_vals = n["sentences"].values()
     w_vals = n["words"].values()
     if target:
-        s_vals = [x for x in s_vals if _item_lang(x, videos) == target]
         w_vals = [x for x in w_vals if _item_lang(x, videos) == target]
-    s = sorted(s_vals, key=lambda x: x.get("created", ""), reverse=True)
     w = sorted(w_vals, key=lambda x: x.get("created", ""), reverse=True)
-    return {"sentences": s, "words": w,
-            "counts": {"sentences": len(s), "words": len(w)}}
+    return {"sentences": [], "words": w,
+            "counts": {"sentences": 0, "words": len(w)}}
 
 
 def toggle_sentence(vid: str, idx: int, seg: dict, video: dict | None = None,
@@ -1128,28 +1136,11 @@ def review_deck(videos: dict, filter_lang: str = "") -> dict:
             "is_due": _due_ok(st.get("due") or ""),
         })
 
-    for key, s in (n.get("sentences") or {}).items():
-        s_lang = _item_lang(s, videos)
-        if target and s_lang != target:
-            continue
-        cid = "s:" + key
-        st = r.get(cid) or {}
-        cards.append({
-            "id": cid, "kind": "sent", "key": key, "lang": s_lang,
-            "answer": s.get("en", ""), "meaning": s.get("ko", ""),
-            "cloze": s.get("ko", "") or "____",
-            "ko": s.get("ko", ""),
-            "vid": s.get("vid", ""), "idx": int(s.get("idx", -1)),
-            "due": st.get("due") or today, "step": int(st.get("step", 0)),
-            "seen": int(st.get("seen", 0)), "lapses": int(st.get("lapses", 0)),
-            "is_due": _due_ok(st.get("due") or ""),
-        })
-
     cards.sort(key=lambda c: (c["due"], c["kind"]))
     due = [c for c in cards if c["is_due"]]
     return {"cards": cards, "due": len(due), "today": today,
-            "n_word": len([c for c in cards if c["kind"] == "word"]),
-            "n_sent": len([c for c in cards if c["kind"] == "sent"])}
+            "n_word": len(cards),
+            "n_sent": 0}
 
 
 def review_grade(cid: str, grade: int) -> dict:

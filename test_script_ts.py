@@ -57,15 +57,20 @@ def main_test() -> None:
         {"orig_i": 2, "en": "Su gracia te basta hoy.", "ko": "그분의 은혜가 오늘 네게 족하다.", "start": 8.3, "end": 11.9},
         {"orig_i": None, "en": "Amen.", "ko": "아멘.", "start": 12.1, "end": 13.4},
     ]
-    pr = c.patch(f"/api/videos/{vid}/segs", json={"segs": patched})
+    pr = c.patch(f"/api/videos/{vid}/segs", json={
+        "title": "제목 수정 테스트",
+        "lang": "en",
+        "segs": patched,
+    })
     assert pr.status_code == 200, pr.text
     pj = pr.json()
     assert pj["n"] == 3 and len(pj["segs"]) == 3, pj
+    assert pj["title"] == "제목 수정 테스트" and pj["lang"] == "en", pj
     assert [s["i"] for s in pj["segs"]] == [0, 1, 2], pj["segs"]
     assert pj["segs"][0].get("phrases") == [{"start": 0, "end": 1, "meaning": "테스트"}]
     assert pj["segs"][2]["en"] == "Amen." and pj["segs"][2]["text"] == "Amen."
     assert pj["segs"][2]["start"] == 12.1 and pj["segs"][2]["end"] == 13.4
-    print("  ✓ 대본 문장 삭제·추가 및 메타데이터/인덱스 보존 통과")
+    print("  ✓ 대본 문장 삭제·추가·제목·언어 수정 및 메타데이터 보존 통과")
 
 
 if __name__ == "__main__":

@@ -751,13 +751,20 @@ def get_script(vid: str):
 
 @app.patch("/api/videos/{vid}/segs")
 def patch_segs(vid: str, payload: dict, request: Request):
-    """문장(자막)을 직접 수정한다. 영어/한국어/시작·종료 시간만 바꾼다."""
+    """문장(자막)과 영상 제목·언어를 수정한다."""
     require_admin(request)
     items = payload.get("segs")
     if not isinstance(items, list) or not items:
         raise HTTPException(422, "문장 목록이 비어 있습니다")
     d = db()
     v = d["videos"].get(vid) or get_video(vid)
+    if "title" in payload:
+        t = str(payload.get("title") or "").strip()[:80]
+        if not t:
+            raise HTTPException(422, "영상 제목을 입력해주세요")
+        v["title"] = t
+    if "lang" in payload:
+        v["lang"] = langs.ok(str(payload.get("lang") or "en"))
     cur = v.get("segs") or []
     out = []
     for i, it in enumerate(items):
@@ -789,8 +796,8 @@ def patch_segs(vid: str, payload: dict, request: Request):
         v["n"] = len(out)
     d["videos"][vid] = v
     save_db(d)
-    moved = prog.sync_sentence_notes(vid, out, v)   # 북마크 문장도 수정 내용을 따라간다
-    return {"ok": True, "segs": out, "n": len(out), "notes_updated": moved}
+    return {"ok": True, "segs": out, "n": len(out),
+            "title": v.get("title", ""), "lang": langs.ok(v.get("lang")), "notes_updated": 0}
 
 
 @app.put("/api/videos/{vid}/script")
@@ -1284,24 +1291,6 @@ def get_notes(lang: str = ""):
     return prog.notes(db()["videos"], filter_lang=lang)
 
 
-@app.post("/api/notes/sentence")
-def note_sentence(payload: dict):
-    vid = str(payload.get("vid") or "")
-    idx = int(payload.get("idx", -1))
-    d = db()
-    v = d["videos"].get(vid)
-    if not v:
-        raise HTTPException(404, "영상을 찾을 수 없습니다")
-    if not (0 <= idx < len(v["segs"])):
-        raise HTTPException(404, "문장을 찾을 수 없습니다")
-    return prog.toggle_sentence(vid, idx, v["segs"][idx], v, str(payload.get("note") or ""))
-
-
-@app.delete("/api/notes/sentence/{vid}/{idx}")
-def unnote_sentence(vid: str, idx: int):
-    return prog.toggle_sentence(vid, idx, {})
-
-
 @app.post("/api/notes/word")
 def note_word(payload: dict):
     vid = str(payload.get("vid") or "")
@@ -1744,8 +1733,6 @@ PUBLIC_ALLOW = {
     ("GET", "/api/ranking"),
     ("POST", "/api/review/grade"),
     ("POST", "/api/progress/event"),
-    ("POST", "/api/notes/sentence"),
-    ("DELETE", "/api/notes/sentence/{vid}/{idx}"),
     ("POST", "/api/notes/word"),
     ("GET", "/api/words/{word}"),
     ("POST", "/api/videos/{vid}/verify/check"),

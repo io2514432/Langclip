@@ -484,14 +484,18 @@ function renderHome() {
     const fc0 = $("#focus-card"); if (fc0) fc0.classList.add("empty");
   }
 
-  const ns = S.notes.sentences || [];
-  setCount("note-count", ns.length);
+  const nw = S.notes.words || [];
+  setCount("note-count", nw.length);
   const box = $("#note-preview");
   if (!box) return;
-  if (!ns.length) {
-    box.innerHTML = `<div class="note-empty"><b>아직 저장한 문장이 없습니다</b><br />학습 중 자막 위 별표를 누르면 어려운 문장이 여기에 모입니다.</div>`;
+  if (!nw.length) {
+    box.innerHTML = `<div class="note-empty"><b>아직 저장한 단어가 없습니다</b><br />학습 중 단어를 눌러 북마크하면 여기에 모입니다.</div>`;
   } else {
-    box.innerHTML = ns.slice(0, 4).map(noteCard).join("");
+    box.innerHTML = nw.slice(0, 4).map((w) => `
+      <button class="note-card" data-vid="${esc(w.vid)}" data-idx="${w.idx}">
+        <div class="nc-en">${esc(w.word)}</div>
+        ${w.meaning ? `<div class="nc-ko">${esc(w.meaning)}</div>` : ""}
+      </button>`).join("");
     $$("#note-preview .note-card").forEach((el) => {
       el.onclick = () => jumpTo(el.dataset.vid, +el.dataset.idx);
     });
@@ -568,7 +572,7 @@ function renderDecks() {
   if (as) as.textContent = DK.due ? "여러 덱의 카드를 한 번에" : "오늘 복습할 카드가 없어요";
   const ab = $("#dk-all"); if (ab) ab.classList.toggle("off", !DK.cards.length);
   if (!DK.decks.length) {
-    box.innerHTML = `<div class="note-empty"><b>아직 담은 카드가 없어요</b><br />학습 화면에서 단어를 탭하거나 문장을 북마크하면 덱이 만들어집니다.</div>`;
+    box.innerHTML = `<div class="note-empty"><b>아직 담은 카드가 없어요</b><br />학습 화면에서 단어를 눌러 북마크하면 덱이 만들어집니다.</div>`;
     return;
   }
   box.innerHTML = `<div class="dk-g3">` + DK.decks.map((d) => {
@@ -610,11 +614,8 @@ function renderDeck() {
     <div class="dk-cards">${d.cards.map((c) => `
       <div class="dk-card">
         <button class="dk-del" data-id="${esc(c.id)}" aria-label="삭제"><svg class="ic xs"><use href="#i-close"/></svg></button>
-        ${c.kind === "sent"
-          ? `<div class="dk-w sent">${esc(c.answer)}</div>
-             ${c.meaning ? `<div class="dk-mean">${esc(c.meaning)}</div>` : ""}`
-          : `<div class="dk-w">${esc(c.answer)}${c.meaning ? `<span class="dk-w-m">${esc(c.meaning)}</span>` : ""}</div>
-             <div class="dk-ctx">${dkCtx(c)}</div>`}
+        <div class="dk-w">${esc(c.answer)}${c.meaning ? `<span class="dk-w-m">${esc(c.meaning)}</span>` : ""}</div>
+        <div class="dk-ctx">${dkCtx(c)}</div>
       </div>`).join("")}</div>`;
   const st = $("#dk-start");
   if (st) st.onclick = () => startStudy(d.due ? d.cards.filter((c) => c.is_due) : d.cards);
@@ -629,8 +630,7 @@ async function delCard(id) {
   if (!confirm(`"${c.answer}" 카드를 삭제할까요?`)) return;
   try {
     const cLang = c.lang || ((dkVideo(c.vid) || {}).lang) || learnLang();
-    if (c.kind === "word") await jsonPost("/api/notes/word", { word: c.answer, lang: cLang, toggle_only: true });
-    else await api(`/api/notes/sentence/${c.vid}/${c.idx}`, { method: "DELETE" });
+    await jsonPost("/api/notes/word", { word: c.answer, lang: cLang, toggle_only: true });
   } catch (e) { return toast("삭제하지 못했습니다: " + e.message); }
   await refreshReview();
   const still = DK.decks.some((d) => d.vid === DK.vid);
@@ -668,8 +668,6 @@ function akRender() {
   if (!c) return akFinish();
   AK.flip = false; AK.hint = false;
   const sc1 = $("#s-study"); if (sc1) sc1.classList.remove("is-done");
-  const v = dkVideo(c.vid);
-  const isSent = c.kind === "sent";
   const done = Math.max(0, AK.i);
   const pct = Math.round((done / Math.max(1, AK.n)) * 100);
   $("#ak-i").textContent = `${Math.min(AK.i + 1, AK.n)} / ${AK.n}`;
@@ -678,15 +676,9 @@ function akRender() {
   $("#ak-grades").hidden = true;
   const card = $("#ak-card");
   card.className = "ak-card";
-  const meta = "";
   const hintBtn = `<button class="ak-hint" id="ak-hint">힌트 보기</button>
     <div class="ak-hintbox" id="ak-hintbox" hidden></div>`;
-  card.innerHTML = isSent
-    ? `${meta}
-      <div class="ak-ko prompt">${esc(c.ko || c.meaning || (v && v.lang === "es" ? "이 문장을 스페인어로 말해보세요" : "이 문장을 영어로 말해보세요"))}</div>
-      ${hintBtn}`
-    : `${meta}
-      <div class="ak-ko">${esc(c.ko || "")}</div>
+  card.innerHTML = `<div class="ak-ko">${esc(c.ko || "")}</div>
       <div class="ak-en">${akCloze(c, false)}</div>
       ${hintBtn}`;
   const bk = $("#ak-blank");
@@ -696,14 +688,9 @@ function akRender() {
     e.stopPropagation();
     const box = $("#ak-hintbox");
     if (!box) return;
-    if (isSent) {
-      const words = String(c.answer || "").split(/\s+/).filter(Boolean);
-      box.innerHTML = `<b>${esc(words.slice(0, 2).join(" "))} …</b> · ${words.length}단어`;
-    } else {
-      const a = String(c.answer || "");
-      box.innerHTML = `<b>${esc(a.slice(0, 1))}${"_".repeat(Math.max(0, a.length - 1))}</b>`
-        + (c.meaning ? ` · ${esc(c.meaning)}` : "");
-    }
+    const a = String(c.answer || "");
+    box.innerHTML = `<b>${esc(a.slice(0, 1))}${"_".repeat(Math.max(0, a.length - 1))}</b>`
+      + (c.meaning ? ` · ${esc(c.meaning)}` : "");
     box.hidden = false;
     h.hidden = true;
   };
@@ -713,25 +700,16 @@ function akFlip() {
   const c = AK.q[AK.i];
   if (!c || AK.flip) return;
   AK.flip = true;
-  const v = dkVideo(c.vid);
-  const isSent = c.kind === "sent";
   const card = $("#ak-card");
   card.className = "ak-card back";
-  const meta = "";
-  card.innerHTML = isSent
-    ? `${meta}
-      <div class="ak-en ans">${esc(c.answer || "")}</div>
-      <div class="ak-split"></div>
-      <div class="ak-ko sub">${esc(c.ko || c.meaning || "")}</div>`
-    : `${meta}
-      <div class="ak-ko">${esc(c.ko || "")}</div>
+  card.innerHTML = `<div class="ak-ko">${esc(c.ko || "")}</div>
       <div class="ak-en">${akCloze(c, true)}</div>
       <div class="ak-split"></div>
       <div class="ak-word">${esc(c.answer || "")}</div>
       <div class="ak-mean" id="ak-mean">${esc(c.meaning || "")}</div>`;
   $("#ak-flip").hidden = true;
   $("#ak-grades").hidden = false;
-  if (!isSent && !c.meaning) akMeaning(c);
+  if (!c.meaning) akMeaning(c);
   akSpeak(c);
 }
 
@@ -751,10 +729,8 @@ async function akMeaning(c) {
 
 function akSpeak(c) {
   if (!c) return;
-  const text = c.kind === "sent"
-    ? String(c.answer || "").trim()
-    : (String(c.cloze || "").replace(/____/g, " " + (c.answer || "") + " ").trim()
-       || String(c.answer || ""));
+  const text = (String(c.cloze || "").replace(/____/g, " " + (c.answer || "") + " ").trim()
+    || String(c.answer || ""));
   if (!text) return;
   try {
     const u = window.speechSynthesis;
@@ -822,8 +798,8 @@ function akFinish() {
       </div>
     </div>
     <div class="ak-fin-bar">
-      <button class="ak-fin-cta" id="ak-fin-deck">덱으로 돌아가기</button>
-      <button class="ak-fin-x" id="ak-fin-home">홈으로 가기</button>
+      <button type="button" class="btn primary" id="ak-fin-deck">덱으로 돌아가기</button>
+      <button type="button" class="btn ghost" id="ak-fin-home">홈으로 가기</button>
     </div>`;
   const d = $("#ak-fin-deck");
   if (d) d.onclick = () => { refreshReview(); show(DK.vid ? "s-deck" : "s-notes"); };
@@ -851,7 +827,8 @@ function renderVideos() {
   renderLangChips();
   const lang = learnLang();
   const list = (S.videos || []).filter((v) => (v.lang || "en") === lang);
-  setCount("v-count", list.length);
+  const vc = $("#v-count");
+  if (vc) vc.textContent = "총 " + list.length + "개";
   if (!S.videos.length) {
     box.innerHTML = `<div class="note-empty"><b>아직 영상이 없습니다</b><br />아래 <b>추가</b>에서 쇼츠 주소와 대본을 넣어주세요.</div>`;
     return;
@@ -878,7 +855,7 @@ function renderVideos() {
               <span class="m-n">총 ${v.n}문장</span>
               ${S.admin ? medalHTML(v.medals) : ""}
             </span>
-            ${S.admin ? `<button class="v-audio" data-au="${esc(v.id)}">${v.has_audio ? "음원 교체" : "음원 추가"}</button><button class="v-audio" data-pick="${esc(v.id)}">${v.pick ? "오늘의 영상 ✓" : "오늘의 영상으로 설정"}</button>` : `<span class="m-sp"></span>`}
+            ${S.admin ? `<button class="v-audio" data-edit="${esc(v.id)}">수정</button><button class="v-audio" data-au="${esc(v.id)}">${v.has_audio ? "음원 교체" : "음원 추가"}</button><button class="v-audio" data-pick="${esc(v.id)}">${v.pick ? "오늘의 영상 ✓" : "오늘의 영상으로 설정"}</button>` : `<span class="m-sp"></span>`}
           </div>
         </div>
         <div class="vc-pct" hidden></div>
@@ -900,7 +877,9 @@ function renderVideos() {
     el.querySelector('[data-open="script"]').onclick = (e) => { e.stopPropagation(); openScript(v.id); };
     const del = el.querySelector(".vdel");
     if (del) del.onclick = (e) => { e.stopPropagation(); deleteVideo(v); };
-    const abtn = el.querySelector(".v-audio");
+    const ebtn = el.querySelector("[data-edit]");
+    if (ebtn) ebtn.onclick = (e) => { e.stopPropagation(); openScript(v.id, true); };
+    const abtn = el.querySelector("[data-au]");
     if (abtn) abtn.onclick = (e) => { e.stopPropagation(); openAudioSheet(v.id); };
     box.appendChild(el);
   });
@@ -1907,9 +1886,9 @@ async function scrVideo(id) {
   return SCRC[id];
 }
 
-function openScript(vid) {
+function openScript(vid, startEdit) {
   SCR.vid = vid || SCR.vid;
-  SCR.edit = false;
+  SCR.edit = !!(startEdit && S.admin);
   show("s-script");
 }
 
@@ -1965,8 +1944,10 @@ async function renderScript() {
   auMark();
 }
 
-function renderScriptEdit(v, draft) {
+function renderScriptEdit(v, draft, metaDraft) {
   const box = $("#scr-body");
+  const curTitle = metaDraft && typeof metaDraft.title === "string" ? metaDraft.title : (v.title || "");
+  const curLang = (metaDraft && metaDraft.lang) || v.lang || "en";
   const rowsData = Array.isArray(draft) ? draft : (v.segs || []).map((s, i) => ({
     orig_i: i,
     start: Number(s.start || 0),
@@ -1982,8 +1963,25 @@ function renderScriptEdit(v, draft) {
     en: r.querySelector(".ed-en").value,
     ko: r.querySelector(".ed-ko").value,
   }));
+  const readMetaFromDom = () => ({
+    title: ($("#ed-title") && $("#ed-title").value) || "",
+    lang: ($("#ed-lang") && $("#ed-lang").value) || "en",
+  });
 
-  box.innerHTML = `<div class="scr-vt">${rowsData.length}문장 편집</div>` +
+  box.innerHTML = `
+    <div class="ed-meta">
+      <div class="ed-meta-row">
+        <label class="ed-meta-lab" for="ed-title">영상 제목</label>
+        <input class="ed-meta-in" id="ed-title" maxlength="80" value="${esc(curTitle)}" placeholder="영상 제목" />
+      </div>
+      <div class="ed-meta-row">
+        <label class="ed-meta-lab" for="ed-lang">언어</label>
+        <select class="ed-meta-sel" id="ed-lang">
+          ${LANG_LIST.map((l) => `<option value="${l.code}"${l.code === curLang ? " selected" : ""}>${esc(l.name)}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <div class="scr-vt">${rowsData.length}문장 편집</div>` +
     rowsData.map((s, i) => `
       <div class="ed-row" data-i="${i}" data-orig="${s.orig_i === null || s.orig_i === undefined ? "" : s.orig_i}">
         <div class="ed-head"><b>${i + 1}</b>
@@ -2007,19 +2005,21 @@ function renderScriptEdit(v, draft) {
   $$("#scr-body [data-del-row]").forEach((btn) => {
     btn.onclick = () => {
       const cur = readDraftFromDom();
+      const meta = readMetaFromDom();
       if (cur.length <= 1) return toast("최소 1문장이 필요합니다");
       const idx = Number(btn.dataset.delRow);
       if (idx >= 0 && idx < cur.length) cur.splice(idx, 1);
-      renderScriptEdit(v, cur);
+      renderScriptEdit(v, cur, meta);
     };
   });
 
   $("#scr-add").onclick = () => {
     const cur = readDraftFromDom();
+    const meta = readMetaFromDom();
     const lastEnd = cur.length ? Number(cur[cur.length - 1].end || 0) : 0;
     const st = Math.round(Math.max(0, lastEnd) * 100) / 100;
     cur.push({ orig_i: null, start: st, end: Math.round((st + 3) * 100) / 100, en: "", ko: "" });
-    renderScriptEdit(v, cur);
+    renderScriptEdit(v, cur, meta);
     const inputs = $$("#scr-body .ed-en");
     const lastInput = inputs[inputs.length - 1];
     if (lastInput) {
@@ -2033,6 +2033,9 @@ function renderScriptEdit(v, draft) {
 }
 
 async function saveScriptEdit(v) {
+  const title = ($("#ed-title") && $("#ed-title").value.trim()) || "";
+  const lang = ($("#ed-lang") && $("#ed-lang").value) || v.lang || "en";
+  if (!title) return toast("영상 제목을 입력해주세요");
   const rows = $$("#scr-body .ed-row");
   if (!rows.length) return toast("최소 1문장이 필요합니다");
   const segs = rows.map((r, i) => ({
@@ -2052,15 +2055,16 @@ async function saveScriptEdit(v) {
   try {
     const r = await api(`/api/videos/${v.id}/segs`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ segs }),
+      body: JSON.stringify({ title, lang, segs }),
     });
     delete SCRC[v.id];
     const i = S.videos.findIndex((x) => x.id === v.id);
-    if (i >= 0) S.videos[i] = { ...S.videos[i], segs: r.segs, n: r.n };
-    if (S.cur && S.cur.id === v.id) { Object.assign(S.cur, { segs: r.segs, n: r.n }); }
+    if (i >= 0) S.videos[i] = { ...S.videos[i], title: r.title, lang: r.lang, segs: r.segs, n: r.n };
+    if (S.cur && S.cur.id === v.id) { Object.assign(S.cur, { title: r.title, lang: r.lang, segs: r.segs, n: r.n }); }
     SCR.edit = false;
+    renderVideos();
     loadHome();
-    toast(`대본을 저장했습니다 · ${r.n}문장`, 3000);
+    toast(`저장했습니다 · ${r.n}문장`, 3000);
     renderScript();
   } catch (e) {
     if (b) { b.disabled = false; b.textContent = "저장"; }
@@ -2101,7 +2105,7 @@ async function toggleWordBook() {
 async function reloadNotes() {
   try { S.notes = await api("/api/notes?lang=" + encodeURIComponent(learnLang())); } catch {}
   refreshReview();
-  setCount("note-count", (S.notes.sentences || []).length);
+  setCount("note-count", (S.notes.words || []).length);
 }
 
 /* ================= 추가(+) · 제목 자동 ================= */
@@ -2401,7 +2405,7 @@ function bind() {
     let lastSwipeAt = 0;
     vstage.addEventListener("pointerdown", (e) => {
       if (SH.phase !== "idle") { p0 = null; return; }
-      if (e.target.closest(".vtop, .vrail, .vprog, .gbar, .wave, .countdown, #word-pop, #btn-star, button")) {
+      if (e.target.closest(".vtop, .vrail, .vprog, .gbar, .wave, .countdown, #word-pop, button")) {
         p0 = null;
         return;
       }
@@ -2446,7 +2450,6 @@ function bind() {
   $("#btn-repeat").onclick = toggleRepeat;
   const bSpd = document.getElementById("btn-speed");
   if (bSpd) bSpd.onclick = cyclePlayRate;
-  $("#btn-star").onclick = toggleStar;
   $("#btn-shadow").onclick = onShadowBtn;
   $("#wv-skip").onclick = endListen;
 
@@ -2801,6 +2804,20 @@ function openTestTimeoutPop(onConfirm) {
 function finishOnTimeout() {
   if (!S.cur || !S.cur.segs) return;
   if (TQ.on) {
+    if (TQ.mode === "recall") {
+      if (TQ.phase === "q") {
+        const inp = document.getElementById("tq-full");
+        const val = ((inp && inp.value) || (TQ.item && TQ.item.val) || "").trim();
+        VF.typed[TQ.idx] = val;
+      }
+      TQ.phase = "done";
+      const feed = $("#vf-feed"); if (feed) feed.hidden = true;
+      const foot = $("#vf-foot"); if (foot) foot.hidden = true;
+      const gz = $("#vfgauge"); if (gz) gz.hidden = true;
+      VF.stage = "recall";
+      submitVerify();
+      return;
+    }
     if (TQ.phase === "q" && TQ.item) {
       const body = $("#vf-body");
       const seg = S.cur.segs[TQ.idx] || {};
@@ -2962,6 +2979,9 @@ function tqBuild(mode, i) {
   const seg = S.cur.segs[i] || {};
   const toks = tqTokens(seg);
   const key = tqNorm(toks.join(" "));
+  if (mode === "recall") {
+    return { toks, key, val: "", missSet: new Set() };
+  }
   const n = toks.length;
   const k = tqBlankCount(n);
   const blanks = tqPickBlanks(toks, k);
@@ -2996,10 +3016,10 @@ function beginTest(mode) {
   const sh = $("#sheet-test"); if (sh) sh.hidden = true;
   const shs = $("#sheet-script"); if (shs) shs.hidden = true;
   if (SH.phase !== "idle") { try { closeWave(true); } catch (e) {} }
-  TQ.on = mode !== "recall";
+  TQ.on = true;
   TQ.mode = mode; TQ.idx = 0; TQ.phase = "q"; TQ.res = [];
   TQ.n = S.cur.segs.length; TQ.revealed = false;
-  TQ.item = TQ.on ? tqBuild(mode, 0) : null;
+  TQ.item = tqBuild(mode, 0);
   tqClearWarn();
   const vbD = $(".vbottom"); if (vbD) vbD.classList.remove("done");
   S.doneShown = false;
@@ -3014,14 +3034,7 @@ function beginTest(mode) {
   $("#vf-foot").hidden = false;
   const g0 = $("#vfgauge"); if (g0) g0.hidden = false;
   startTestTimer(mode);
-  if (!TQ.on) {
-    $("#tq-bar").style.width = "0%";
-    const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = "";
-    if (g0) g0.hidden = true;
-    renderRecall();
-  } else {
-    renderTq();
-  }
+  renderTq();
 }
 
 function tqBeginnerHtml(seg, it) {
@@ -3053,9 +3066,17 @@ function tqInterHtml(seg, it) {
     const ph = it.hinted[j] ? esc(sp.core.slice(0, 1)) + "_".repeat(Math.max(1, Math.min(12, a.length - 1))) : "";
     return `<span class="tq-bw">${sp.pre ? `<span class="tq-p">${esc(sp.pre)}</span>` : ""}<input class="tq-bl" data-b="${j}" style="width:${w}em" placeholder="${ph}" autocapitalize="off" autocomplete="off" spellcheck="false">${sp.post ? `<span class="tq-p">${esc(sp.post)}</span>` : ""}</span>`;
   }).join(" ");
+  const allHinted = it.blanks.length > 0 && it.blanks.every((j) => it.hinted[j]);
   return `<div class="tq-ko">${esc(seg.ko || "빈칸을 채우세요")}</div>
     <div class="tq-en" id="tq-en">${parts}</div>
-    <div class="tq-tools"><button class="tq-tool" id="tq-hint">힌트 보기</button></div>`;
+    ${allHinted ? "" : '<div class="tq-tools"><button class="tq-tool" id="tq-hint">힌트 보기</button></div>'}`;
+}
+
+function tqRecallHtml(seg, it) {
+  const isEs = S.cur && (S.cur.lang || "en") === "es";
+  return `<div class="tq-ko">${esc(seg.ko || "문장을 작성해 주세요")}</div>
+    <textarea class="tq-full" id="tq-full" rows="3" autocapitalize="off" autocomplete="off" spellcheck="false"
+      placeholder="${isEs ? "스페인어로 문장을 적어주세요" : "영어로 문장을 적어주세요"}">${esc(it.val || "")}</textarea>`;
 }
 
 function tqClearWarn() {
@@ -3088,12 +3109,46 @@ function renderTq() {
   $("#vf-title").textContent = TQ_NAME[TQ.mode];
   const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = `${TQ.idx + 1}/${TQ.n}`;
   $("#tq-bar").style.width = (TQ.idx / TQ.n) * 100 + "%";
-  const gg = $("#vfgauge"); if (gg) gg.hidden = TQ.mode === "recall";
-  body.innerHTML = TQ.mode === "beginner" ? tqBeginnerHtml(seg, TQ.item) : tqInterHtml(seg, TQ.item);
+  const gg = $("#vfgauge"); if (gg) gg.hidden = false;
+  body.innerHTML = TQ.mode === "beginner"
+    ? tqBeginnerHtml(seg, TQ.item)
+    : (TQ.mode === "inter" ? tqInterHtml(seg, TQ.item) : tqRecallHtml(seg, TQ.item));
   tqBindBody();
   body.scrollTop = 0;
-  const f = body.querySelector(".tq-bl");
+  const f = body.querySelector(".tq-bl, #tq-full");
   if (f) setTimeout(() => { try { f.focus(); } catch (e) {} }, 80);
+}
+
+function tqRecallCompare(en, said) {
+  const toks = tqTokens({ en });
+  const aw = toks.map((t) => tqNorm(tqSplitTok(t).core)).filter(Boolean);
+  const bw = String(said || "").trim().split(/\s+/).filter(Boolean)
+    .map((t) => tqNorm(tqSplitTok(t).core)).filter(Boolean);
+  if (!aw.length) return { ok: true, missSet: new Set() };
+  const n = aw.length, m = bw.length;
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = aw[i] === bw[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const matched = new Set();
+  let i = 0, j = 0, extra = 0;
+  while (i < n && j < m) {
+    if (aw[i] === bw[j]) { matched.add(i); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else { extra++; j++; }
+  }
+  if (j < m) extra += m - j;
+  const missSet = new Set();
+  let wi = 0;
+  toks.forEach((t, ti) => {
+    const nw = tqNorm(tqSplitTok(t).core);
+    if (!nw) return;
+    if (!matched.has(wi)) missSet.add(ti);
+    wi++;
+  });
+  return { ok: missSet.size === 0 && extra === 0, missSet };
 }
 
 function tqBindBody() {
@@ -3123,6 +3178,21 @@ function tqBindBody() {
         renderTq();
       };
     });
+    return;
+  }
+  if (TQ.mode === "recall") {
+    const inp = $("#tq-full");
+    if (inp) {
+      inp.value = TQ.item.val || "";
+      inp.oninput = () => {
+        TQ.item.val = inp.value;
+        if (inp.value.trim()) inp.classList.remove("req");
+        tqClearWarn();
+      };
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); tqCheck(); }
+      };
+    }
     return;
   }
   body.querySelectorAll(".tq-bl").forEach((el) => {
@@ -3160,9 +3230,42 @@ function tqBindBody() {
 }
 
 function tqCheck() {
-  if (!TQ.on || !TQ.item) return;   // 고급 화면에서 남은 핸들러가 불려도 무시
+  if (!TQ.on || !TQ.item) return;
   if (!TQ.on || TQ.phase !== "q") return;
   const body = $("#vf-body");
+  if (TQ.mode === "recall") {
+    const inp = body && body.querySelector("#tq-full");
+    const val = ((inp && inp.value) || TQ.item.val || "").trim();
+    if (!val) {
+      if (inp) { inp.classList.add("req"); inp.focus(); }
+      tqShowWarn("문장을 입력해 주세요");
+      return;
+    }
+    tqClearWarn();
+    TQ.item.val = val;
+    VF.typed[TQ.idx] = val;
+    const seg = S.cur.segs[TQ.idx] || {};
+    const cmp = tqRecallCompare(seg.en || seg.text || "", val);
+    TQ.item.missSet = cmp.missSet;
+    TQ.phase = "check";
+    TQ.res.push({
+      i: TQ.idx,
+      ok: cmp.ok,
+      ko: seg.ko || "",
+      en: seg.en || seg.text || "",
+      toks: TQ.item.toks.slice(),
+      blankRes: null,
+    });
+    if (inp) {
+      inp.disabled = true;
+      inp.classList.remove("req");
+      inp.classList.add(cmp.ok ? "ok" : "no");
+    }
+    $("#tq-bar").style.width = ((TQ.idx + 1) / TQ.n) * 100 + "%";
+    const seqEl = document.getElementById("vf-seq"); if (seqEl) seqEl.textContent = `${TQ.idx + 1}/${TQ.n}`;
+    showTqFeed(cmp.ok, seg);
+    return;
+  }
   const empty = TQ.mode === "beginner"
     ? TQ.item.blanks.filter((j) => !TQ.item.ans[j])
     : TQ.item.blanks.filter((j) => {
@@ -3244,17 +3347,30 @@ function showTqFeed(ok, seg) {
   const t = $("#vf-feed-t"), sx = $("#vf-feed-s"), next = $("#vf-next");
   if (t) t.textContent = ok ? "정답이에요!" : "아쉬워요";
   if (sx) {
-    let en = esc(seg.en || seg.text || "");
-    const it = TQ.item;
-    if (!ok && it && it.toks && it.blanks) {
-      const bset = new Set(it.blanks);
-      en = it.toks.map((t, j) => {
-        if (!bset.has(j)) return esc(t);
-        const sp = tqSplitTok(t);
-        return `${esc(sp.pre)}<b class="ans">${esc(sp.core)}</b>${esc(sp.post)}`;
-      }).join(" ");
+    if (ok) {
+      sx.innerHTML = "";
+      sx.hidden = true;
+    } else {
+      let en = esc(seg.en || seg.text || "");
+      const it = TQ.item;
+      if (it && it.toks && TQ.mode === "recall") {
+        const mset = it.missSet || new Set();
+        en = it.toks.map((tok, j) => {
+          const sp = tqSplitTok(tok);
+          if (!mset.has(j)) return esc(tok);
+          return `${esc(sp.pre)}<b class="ans">${esc(sp.core)}</b>${esc(sp.post)}`;
+        }).join(" ");
+      } else if (it && it.toks && it.blanks) {
+        const bset = new Set(it.blanks);
+        en = it.toks.map((tok, j) => {
+          if (!bset.has(j)) return esc(tok);
+          const sp = tqSplitTok(tok);
+          return `${esc(sp.pre)}<b class="ans">${esc(sp.core)}</b>${esc(sp.post)}`;
+        }).join(" ");
+      }
+      sx.innerHTML = en;
+      sx.hidden = false;
     }
-    sx.innerHTML = ok ? esc(seg.ko || "") : en;
   }
   if (next) {
     next.textContent = TQ.idx + 1 >= TQ.n ? "결과 보기" : "다음 문제";
@@ -3264,7 +3380,17 @@ function showTqFeed(ok, seg) {
 
 function tqNext() {
   const feed = $("#vf-feed"); if (feed) feed.hidden = true;
-  if (TQ.idx + 1 >= TQ.n) return tqResult();
+  if (TQ.idx + 1 >= TQ.n) {
+    if (TQ.mode === "recall") {
+      TQ.phase = "done";
+      const foot = $("#vf-foot"); if (foot) foot.hidden = true;
+      const gz = $("#vfgauge"); if (gz) gz.hidden = true;
+      VF.stage = "recall";
+      submitVerify();
+      return;
+    }
+    return tqResult();
+  }
   TQ.idx += 1; TQ.phase = "q"; TQ.revealed = false;
   TQ.item = tqBuild(TQ.mode, TQ.idx);
   renderTq();
