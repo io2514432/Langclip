@@ -1297,6 +1297,21 @@ function takeFileName() {
   return `langclip_${vid}_s${String(idx).padStart(2, "0")}_${a}-${b}s_${stamp}.wav`;
 }
 
+function isNativeApp() {
+  try {
+    const cap = window.Capacitor;
+    if (cap) {
+      if (typeof cap.isNativePlatform === "function") {
+        if (cap.isNativePlatform()) return true;
+      } else if (typeof cap.getPlatform === "function" && cap.getPlatform() !== "web") {
+        return true;
+      }
+    }
+  } catch {}
+  const ua = navigator.userAgent || "";
+  return (/Android/i.test(ua) && /\bwv\b/i.test(ua)) || /; wv\)/i.test(ua);
+}
+
 async function saveTake() {
   const btn = $("#dl-take");
   if (!S.takeBlob || !S.takeBlob.size) return toast("저장할 녹음이 없습니다");
@@ -1426,10 +1441,18 @@ function renderResult(r) {
   MIX.meBuf = null;
   $("#mix-hint").textContent = "";
   initMixUI();
-  const dl = $("#dl-take");
+  const inApp = isNativeApp();
+  const mixDl = document.querySelector("#listen-card .mix-dl");
+  if (mixDl) mixDl.hidden = inApp;
+  const dl = document.getElementById("dl-take");
   if (dl) {
-    dl.disabled = !(S.takeBlob && S.takeBlob.size);
-    dl.onclick = saveTake;
+    if (inApp) {
+      dl.disabled = true;
+      dl.onclick = null;
+    } else {
+      dl.disabled = !(S.takeBlob && S.takeBlob.size);
+      dl.onclick = saveTake;
+    }
   }
   
 }

@@ -477,20 +477,6 @@
     return db.map((v) => v - mid);
   }
 
-  function resampleArr(v, n) {
-    if (!v.length || n <= 0) return [];
-    if (v.length === n) return v;
-    if (n === 1) return [v[0]];
-    const out = new Array(n);
-    for (let i = 0; i < n; i++) {
-      const x = (i * (v.length - 1)) / (n - 1);
-      const j = Math.floor(x), t = x - j;
-      const a = v[j], b = v[Math.min(j + 1, v.length - 1)];
-      out[i] = a + t * (b - a);
-    }
-    return out;
-  }
-
   function spanOf(v) {
     if (v.length < 2) return 0;
     const s = v.slice().sort((a, b) => a - b);
@@ -507,17 +493,57 @@
     return s / n;
   }
 
+  function alignEnergy(a, b) {
+    const n = a.length, m = b.length;
+    if (!n || !m) return { ax: [], bx: [] };
+    const runAlign = (band) => {
+      const dtw = Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(Infinity));
+      const ptr = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+      dtw[0][0] = 0;
+      for (let i = 1; i <= n; i++) {
+        const j0 = band < 0 ? 1 : Math.max(1, i - band);
+        const j1 = band < 0 ? m : Math.min(m, i + band);
+        for (let j = j0; j <= j1; j++) {
+          const diag = dtw[i - 1][j - 1];
+          const up = dtw[i - 1][j];
+          const left = dtw[i][j - 1];
+          let best = diag, dir = 0;
+          if (up < best) { best = up; dir = 1; }
+          if (left < best) { best = left; dir = 2; }
+          dtw[i][j] = Math.abs(a[i - 1] - b[j - 1]) + best;
+          ptr[i][j] = dir;
+        }
+      }
+      if (!Number.isFinite(dtw[n][m])) return null;
+      const ax = [], bx = [];
+      let i = n, j = m;
+      while (i > 0 && j > 0) {
+        ax.push(a[i - 1]);
+        bx.push(b[j - 1]);
+        const dir = ptr[i][j];
+        if (dir === 1) i--;
+        else if (dir === 2) j--;
+        else { i--; j--; }
+      }
+      ax.reverse();
+      bx.reverse();
+      return { ax, bx };
+    };
+    const longer = Math.max(n, m);
+    const band = Math.abs(n - m) + Math.max(2, Math.round(longer * 0.15));
+    return runAlign(band) || runAlign(-1) || { ax: [], bx: [] };
+  }
+
   function energyScore(targetRaw, playerRaw) {
     const t = centerDb(trimRelative(targetRaw));
     const p = centerDb(trimRelative(playerRaw));
     if (!t.length || !p.length) return 0;
-    const n = Math.max(t.length, p.length);
-    const ta = resampleArr(t, n);
-    const pa = resampleArr(p, n);
-    const corr = pearson(ta, pa);
-    const madTerm = Math.exp(-madOf(ta, pa) / 6.0);
+    const { ax, bx } = alignEnergy(t, p);
+    if (!ax.length) return 0;
+    const corr = pearson(ax, bx);
+    const madTerm = Math.exp(-madOf(ax, bx) / 6.0);
     const base = corr === null ? madTerm : 0.55 * Math.max(0, corr) + 0.45 * madTerm;
-    const ra = spanOf(ta), rb = spanOf(pa);
+    const ra = spanOf(t), rb = spanOf(p);
     const rangeSim = ra + rb < 1e-6 ? 1.0 : Math.min(ra, rb) / Math.max(ra, rb);
     return clamp01(0.85 * base + 0.15 * rangeSim);
   }
