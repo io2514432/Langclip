@@ -113,7 +113,40 @@ def main_test() -> None:
         "medals": {"rank": 1, "value": 2},
         "streak": {"rank": 2, "value": 1},
     }, j["me"]
-    print("  ✓ 테스트 통과 시 일일연속 미인정 · 섀도잉 3문장 목표 · 역대 최고 연속학습 랭킹 검증 통과")
+
+    # 일일 자동 오늘의 영상 순환: 같은 날 동일 추천, 메달 획득 영상은 건너뜀, 관리자 pick 우선
+    vids_en = {
+        "va": {"id": "va", "yt": "y1", "title": "A", "title_ko": "가", "lang": "en", "segs": [{"i": 0, "en": "Hi", "ko": "안녕"}]},
+        "vb": {"id": "vb", "yt": "y2", "title": "B", "title_ko": "나", "lang": "en", "segs": [{"i": 0, "en": "Go", "ko": "가자"}]},
+    }
+    tok = prog._UID.set(uid3)  # Paul: 메달 없음
+    try:
+        f_paul_1 = prog.today_focus(vids_en, lang="en")
+    finally:
+        prog._UID.reset(tok)
+    c4 = TestClient(main.app)
+    uid4 = c4.post("/api/auth/login", json={"id": "John"}).json()["account"]["uid"]
+    tok = prog._UID.set(uid4)  # John: 메달 없음 -> Paul과 같은 영상 추천
+    try:
+        f_john = prog.today_focus(vids_en, lang="en")
+        assert f_john["id"] == f_paul_1["id"] and f_john["title_ko"] == vids_en[f_john["id"]]["title_ko"], (f_john, f_paul_1)
+        # John이 오늘 추천된 영상의 동메달을 따면 다른 영상으로 자동 전환
+        prog.record_verify(f_john["id"], {"passed": True, "score": 90, "stages": {"beginner": {"passed": True, "score": 90}}})
+        f_john_after = prog.today_focus(vids_en, lang="en")
+        assert f_john_after["id"] != f_john["id"], (f_john, f_john_after)
+        # 관리자 pick 지정 시: 아직 메달 없는 사용자에게는 pick 영상 우선
+        other_id = f_john_after["id"]
+        vids_en[other_id]["pick"] = True
+    finally:
+        prog._UID.reset(tok)
+    tok = prog._UID.set(uid3)
+    try:
+        f_paul_pick = prog.today_focus(vids_en, lang="en")
+        assert f_paul_pick["id"] == other_id, (f_paul_pick, other_id)
+    finally:
+        prog._UID.reset(tok)
+
+    print("  ✓ 테스트 통과 시 일일연속 미인정 · 섀도잉 3문장 목표 · 역대 최고 연속학습 랭킹 · 일일 추천 검증 통과")
     print("\n모든 랭킹 검증 통과")
 
 

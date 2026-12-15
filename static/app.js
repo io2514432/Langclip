@@ -53,6 +53,41 @@ const LANG_LIST = [
 ];
 const LANG_NAME = (c) => (LANG_LIST.find((l) => l.code === c) || {}).name || "English";
 const LANG_TTS = { en: "en-US", es: "es-ES" };
+const SHADOW_RATES = [
+  { v: 1, name: "1.0x (기본)" },
+  { v: 0.75, name: "0.75x (느리게)" },
+  { v: 0.5, name: "0.5x (매우 느리게)" },
+];
+const getShadowRate = () => {
+  try {
+    const raw = parseFloat(localStorage.getItem(acctPrefix() + "lc_shadow_rate") || localStorage.getItem("lc_shadow_rate") || "1");
+    return SHADOW_RATES.some((r) => r.v === raw) ? raw : 1;
+  } catch (e) { return 1; }
+};
+const setShadowRate = (v) => {
+  const rate = SHADOW_RATES.some((r) => r.v === v) ? v : 1;
+  try {
+    localStorage.setItem(acctPrefix() + "lc_shadow_rate", String(rate));
+    localStorage.setItem("lc_shadow_rate", String(rate));
+  } catch (e) {}
+};
+window.getShadowRate = getShadowRate;
+const VOCAB_GUIDE_KEY = "lc_vocab_guide_v1";
+const LIST_SORT_KEY = "lc_list_sort";
+const LIST_SORTS = { todo: "미완료 우선", newest: "최신순", short: "짧은 순", long: "긴 순" };
+const getListSort = () => {
+  try {
+    const k = localStorage.getItem(acctPrefix() + LIST_SORT_KEY) || localStorage.getItem(LIST_SORT_KEY) || "todo";
+    return LIST_SORTS[k] ? k : "todo";
+  } catch (e) { return "todo"; }
+};
+const setListSort = (k) => {
+  const mode = LIST_SORTS[k] ? k : "todo";
+  try {
+    localStorage.setItem(acctPrefix() + LIST_SORT_KEY, mode);
+    localStorage.setItem(LIST_SORT_KEY, mode);
+  } catch (e) {}
+};
 const learnLang = () => {
   try {
     return localStorage.getItem(acctPrefix() + "lc_lang") || localStorage.getItem("lc_lang") || "en";
@@ -135,6 +170,22 @@ function renderSettings() {
       });
     };
   });
+  const srBox = $("#set-shadow-rate");
+  if (srBox) {
+    const curRate = getShadowRate();
+    srBox.innerHTML = `<div class="set-group">` + SHADOW_RATES.map((r) => `<button class="set-row${r.v === curRate ? " on" : ""}" data-srate="${r.v}">
+        <span class="set-n">${esc(r.name)}</span>
+        ${r.v === curRate ? '<span class="set-ck">사용 중</span>' : ""}
+      </button>`).join("") + `</div>`;
+    srBox.querySelectorAll("[data-srate]").forEach((el) => {
+      el.onclick = () => {
+        const v = Number(el.dataset.srate);
+        if (!v || v === getShadowRate()) return;
+        setShadowRate(v);
+        renderSettings();
+      };
+    });
+  }
   const tb = $("#set-tour");
   if (tb) {
     tb.innerHTML = `<div class="set-group"><button class="set-row" id="set-tour-btn">
@@ -149,13 +200,37 @@ const medalHTML = (on) => {
   return `<span class="m-med">${MEDALS.map((k) => `<svg class="med ${k}${set.has(k) ? " on" : ""}"><use href="#i-medal"/></svg>`).join("")}</span>`;
 };
 
+function collapseVideoRows() {
+  $$("#vlist .vexp").forEach((x) => { x.hidden = true; });
+  $$("#vlist .vrow-wrap").forEach((x) => x.classList.remove("is-open"));
+}
+
+function openVocabGuide() {
+  const el = $("#vocab-guide");
+  if (el) el.hidden = false;
+}
+function closeVocabGuide() {
+  const el = $("#vocab-guide");
+  if (el) el.hidden = true;
+  try { localStorage.setItem(acctPrefix() + VOCAB_GUIDE_KEY, "1"); } catch (e) {}
+}
+function maybeShowVocabGuide() {
+  if (hasOpenOverlay()) return;
+  const scr = $("#s-notes");
+  if (!scr || !scr.classList.contains("is-active")) return;
+  try {
+    if (localStorage.getItem(acctPrefix() + VOCAB_GUIDE_KEY) !== "1") openVocabGuide();
+  } catch (e) {}
+}
+
 function show(id) {
   document.body.classList.toggle("tab-home", id === "s-home");
   if (id !== "s-verify") document.body.classList.remove("vf-focus");
+  if (id !== "s-list") collapseVideoRows();
   document.body.classList.toggle("res-focus", id === "s-result");
   document.body.classList.toggle("study-focus", id === "s-study" || id === "s-deck");
   if (id === "s-script") setTimeout(loadScripts, 0);
-  if (id === "s-notes") setTimeout(refreshReview, 0);
+  if (id === "s-notes") { setTimeout(refreshReview, 0); setTimeout(maybeShowVocabGuide, 120); }
   if (id === "s-rank") setTimeout(loadRanking, 0);
   if (id === "s-home") setTimeout(checkCelebrate, 260);
   if (id !== "s-play") closeWord();
@@ -466,9 +541,15 @@ function renderHome() {
       <span class="wd-dot">${d.done ? CK : ""}</span>
     </div>`).join("");
 
-  const ft = $("#focus-title"), fm = $("#focus-meta");
+  const ft = $("#focus-title"), fs = $("#focus-sub"), fm = $("#focus-meta");
   if (f) {
-    if (ft) ft.textContent = f.title || "오늘의 쇼츠";
+    if (f.title_ko) {
+      if (ft) ft.textContent = f.title_ko;
+      if (fs) { fs.textContent = f.title || ""; fs.hidden = !f.title; }
+    } else {
+      if (ft) ft.textContent = f.title || "오늘의 쇼츠";
+      if (fs) { fs.textContent = ""; fs.hidden = true; }
+    }
     if (fm) fm.textContent = `문장 ${f.segs}개`;
     $("#btn-start").disabled = false;
     $("#btn-start").textContent = "영상 학습하기";
@@ -477,6 +558,7 @@ function renderHome() {
     const fc = $("#focus-card"); if (fc) fc.classList.remove("empty");
   } else {
     if (ft) ft.textContent = "아직 등록된 영상이 없습니다";
+    if (fs) { fs.textContent = ""; fs.hidden = true; }
     if (fm) fm.textContent = "추가 탭에서 쇼츠를 등록해주세요";
     $("#btn-start").disabled = true;
     $("#btn-start").textContent = "영상 학습하기";
@@ -572,16 +654,17 @@ function renderDecks() {
   if (as) as.textContent = DK.due ? "여러 덱의 카드를 한 번에" : "오늘 복습할 카드가 없어요";
   const ab = $("#dk-all"); if (ab) ab.classList.toggle("off", !DK.cards.length);
   if (!DK.decks.length) {
-    box.innerHTML = `<div class="note-empty"><b>아직 담은 카드가 없어요</b><br />학습 화면에서 단어를 눌러 북마크하면 덱이 만들어집니다.</div>`;
+    box.innerHTML = `<div class="note-empty"><b>아직 담은 단어가 없어요</b><br />학습 화면에서 단어를 눌러 저장하면 단어장이 만들어집니다.</div>`;
     return;
   }
   box.innerHTML = `<div class="dk-g3">` + DK.decks.map((d) => {
     const v = dkVideo(d.vid);
     const th = dkThumb(v);
+    const label = (v && v.title_ko) || dkTitle(v);
     return `<button class="dc" data-vid="${esc(d.vid)}">
-      <span class="dc-th">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : `<i>${esc(dkTitle(v).slice(0, 1))}</i>`}</span>
-      <span class="dc-t">${esc(dkTitle(v))}</span>
-      <span class="dc-m">${d.n}개 · ${d.pct}%${d.due ? " · 복습 대기" : ""}</span>
+      <span class="dc-th">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : `<i>${esc(label.slice(0, 1))}</i>`}</span>
+      <span class="dc-t">${esc(label)}</span>
+      <span class="dc-m">단어 ${d.n}개</span>
     </button>`;
   }).join("") + `</div>`;
   $$("#dk-list .dc").forEach((el) => { el.onclick = () => openDeck(el.dataset.vid); });
@@ -599,12 +682,13 @@ function renderDeck() {
   if (!d || !body) return;
   const v = dkVideo(d.vid);
   const th = dkThumb(v);
+  const label = (v && v.title_ko) || dkTitle(v);
   body.innerHTML = `
     <div class="dk-hero">
-      <span class="dk-th big">${th ? `<img src="${esc(th)}" alt="">` : `<i>${esc(dkTitle(v).slice(0, 1))}</i>`}</span>
+      <span class="dk-th big">${th ? `<img src="${esc(th)}" alt="">` : `<i>${esc(label.slice(0, 1))}</i>`}</span>
       <div class="dk-hero-tx">
-        <b>${esc(dkTitle(v))}</b>
-        <em>북마크 ${d.n}개 · 복습 대기 ${d.due}장</em>
+        <b>${esc(label)}</b>
+        <em>단어 ${d.n}개 · 복습 대기 ${d.due}장</em>
       </div>
     </div>
     <button class="dk-start" id="dk-start">${d.due
@@ -798,7 +882,7 @@ function akFinish() {
       </div>
     </div>
     <div class="ak-fin-bar">
-      <button type="button" class="btn primary" id="ak-fin-deck">덱으로 돌아가기</button>
+      <button type="button" class="btn primary" id="ak-fin-deck">단어장으로 돌아가기</button>
       <button type="button" class="btn ghost" id="ak-fin-home">홈으로 가기</button>
     </div>`;
   const d = $("#ak-fin-deck");
@@ -822,13 +906,52 @@ async function loadVideos() {
   renderVideos();
 }
 
+function sortVideos(list, mode) {
+  const arr = (list || []).slice();
+  const hasMedal = (v) => (v.medals && v.medals.length > 0) || !!v.complete;
+  const pubOf = (v) => String(v.published || "");
+  if (mode === "newest") {
+    return arr.sort((a, b) => {
+      const pa = pubOf(a), pb = pubOf(b);
+      if (pa !== pb) return pb.localeCompare(pa);
+      return String(b.id || "").localeCompare(String(a.id || ""));
+    });
+  }
+  if (mode === "short") {
+    return arr.sort((a, b) => (a.n - b.n) || pubOf(b).localeCompare(pubOf(a)));
+  }
+  if (mode === "long") {
+    return arr.sort((a, b) => (b.n - a.n) || pubOf(b).localeCompare(pubOf(a)));
+  }
+  // todo: 미완료(메달 0개) 우선, 동률 시 최신순
+  return arr.sort((a, b) => {
+    const ma = hasMedal(a) ? 1 : 0, mb = hasMedal(b) ? 1 : 0;
+    if (ma !== mb) return ma - mb;
+    const pa = pubOf(a), pb = pubOf(b);
+    if (pa !== pb) return pb.localeCompare(pa);
+    return String(b.id || "").localeCompare(String(a.id || ""));
+  });
+}
+
+function openSortSheet() {
+  const sh = $("#sheet-sort");
+  if (!sh) return;
+  const cur = getListSort();
+  $$("#sort-list .sort-opt").forEach((b) => b.classList.toggle("on", b.dataset.sort === cur));
+  sh.hidden = false;
+}
+
 function renderVideos() {
   const box = $("#vlist");
   renderLangChips();
   const lang = learnLang();
-  const list = (S.videos || []).filter((v) => (v.lang || "en") === lang);
+  const raw = (S.videos || []).filter((v) => (v.lang || "en") === lang);
+  const sortMode = getListSort();
+  const list = sortVideos(raw, sortMode);
   const vc = $("#v-count");
   if (vc) vc.textContent = "총 " + list.length + "개";
+  const sb = $("#btn-list-sort");
+  if (sb) sb.textContent = (LIST_SORTS[sortMode] || "미완료 우선") + " ▾";
   if (!S.videos.length) {
     box.innerHTML = `<div class="note-empty"><b>아직 영상이 없습니다</b><br />아래 <b>추가</b>에서 쇼츠 주소와 대본을 넣어주세요.</div>`;
     return;
@@ -841,6 +964,8 @@ function renderVideos() {
   list.forEach((v) => {
     const el = document.createElement("div");
     el.className = "vrow-wrap";
+    const mainTitle = v.title_ko || v.title;
+    const subTitle = v.title_ko && v.title ? `<div class="nc-sub">${esc(v.title)}</div>` : "";
     el.innerHTML = `
       ${S.admin ? `<button class="vdel" title="삭제" data-del="${esc(v.id)}">${ic("i-close", "ic xs")}</button>` : ""}
       <div class="vc-body${S.admin ? "" : " has-med"}">
@@ -848,7 +973,7 @@ function renderVideos() {
           <img src="https://i.ytimg.com/vi/${esc(v.yt)}/mqdefault.jpg" alt="" />
         </div>
         <div class="vc-main">
-          <div class="nc-en">${esc(v.title)}</div>
+          <div class="nc-en">${esc(mainTitle)}</div>${subTitle}
           <div class="nc-meta">
             <span class="m-l">
               ${v.has_audio ? '<span class="tag ok">원본 음성</span>' : ""}
@@ -1650,8 +1775,10 @@ async function playMix(kind) {
   const seg = S.seg;
   const seq = ++MIX.seq;
   const pad = Number(SH.pad || 0);
+  const rate = Number(SH.rate || 1);
   const segDur = Math.max(0.4, seg.end - seg.start);
-  const refTotalDur = segDur + pad * 2;
+  const scaledSegDur = segDur / rate;
+  const refTotalDur = scaledSegDur + pad * 2;
   MIX.playing = kind; MIX.dur = refTotalDur;
   const btn = $(`.mix-play[data-k="${kind}"]`);
   if (btn) { btn.classList.add("on"); btn.innerHTML = ic("i-pause", "ic xs"); }
@@ -1679,7 +1806,7 @@ async function playMix(kind) {
   let usedWebAudio = false;
 
   if (kind !== "me") {
-    if (au && au.url && SH.decoded && SH.audioUrl === au.url) {
+    if (rate === 1 && au && au.url && SH.decoded && SH.audioUrl === au.url) {
       try {
         const src = ctx.createBufferSource();
         src.buffer = SH.decoded;
@@ -1696,11 +1823,20 @@ async function playMix(kind) {
         if (seq !== MIX.seq || MIX.playing !== kind) return;
         if (au && au.url) {
           const a = new Audio(au.url);
+          a.playbackRate = rate;
+          try {
+            a.preservesPitch = true;
+            a.mozPreservesPitch = true;
+            a.webkitPreservesPitch = true;
+          } catch {}
           try { a.currentTime = Math.max(0, seg.start - Number(au.offset || 0)); } catch {}
           a.play().catch(() => {});
           MIX.audios.push(a);
         } else if (S.player && S.ready) {
-          try { S.player.seekTo(seg.start, true); S.player.playVideo(); } catch {}
+          try {
+            if (typeof S.player.setPlaybackRate === "function") S.player.setPlaybackRate(rate);
+            S.player.seekTo(seg.start, true); S.player.playVideo();
+          } catch {}
         }
       };
       if (pad > 0) MIX.padTimer = setTimeout(startWallRef, Math.round(pad * 1000));
@@ -1839,7 +1975,7 @@ async function toggleWordStar() {
     if (WORD_CACHE.has(ck)) WORD_CACHE.get(ck).saved = WP.saved;
     paintWordStar(WP.saved);
     await reloadNotes();
-    toast(r.bookmarked ? "북마크에 담았습니다" : "북마크에서 뺐습니다");
+    toast(r.bookmarked ? "단어장에 담았습니다" : "단어장에서 뺐습니다");
   } catch (e) { toast("실패: " + e.message, 3800); }
 }
 
@@ -1947,6 +2083,8 @@ async function renderScript() {
 function renderScriptEdit(v, draft, metaDraft) {
   const box = $("#scr-body");
   const curTitle = metaDraft && typeof metaDraft.title === "string" ? metaDraft.title : (v.title || "");
+  const curTitleKo = metaDraft && typeof metaDraft.title_ko === "string" ? metaDraft.title_ko : (v.title_ko || "");
+  const curPub = metaDraft && typeof metaDraft.published === "string" ? metaDraft.published : (v.published || "");
   const curLang = (metaDraft && metaDraft.lang) || v.lang || "en";
   const rowsData = Array.isArray(draft) ? draft : (v.segs || []).map((s, i) => ({
     orig_i: i,
@@ -1965,6 +2103,8 @@ function renderScriptEdit(v, draft, metaDraft) {
   }));
   const readMetaFromDom = () => ({
     title: ($("#ed-title") && $("#ed-title").value) || "",
+    title_ko: ($("#ed-title-ko") && $("#ed-title-ko").value) || "",
+    published: ($("#ed-pub") && $("#ed-pub").value) || "",
     lang: ($("#ed-lang") && $("#ed-lang").value) || "en",
   });
 
@@ -1975,10 +2115,20 @@ function renderScriptEdit(v, draft, metaDraft) {
         <input class="ed-meta-in" id="ed-title" maxlength="80" value="${esc(curTitle)}" placeholder="영상 제목" />
       </div>
       <div class="ed-meta-row">
-        <label class="ed-meta-lab" for="ed-lang">언어</label>
-        <select class="ed-meta-sel" id="ed-lang">
-          ${LANG_LIST.map((l) => `<option value="${l.code}"${l.code === curLang ? " selected" : ""}>${esc(l.name)}</option>`).join("")}
-        </select>
+        <label class="ed-meta-lab" for="ed-title-ko">한국어 제목 (선택)</label>
+        <input class="ed-meta-in" id="ed-title-ko" maxlength="80" value="${esc(curTitleKo)}" placeholder="한글 제목" />
+      </div>
+      <div class="ed-meta-grid">
+        <div class="ed-meta-row">
+          <label class="ed-meta-lab" for="ed-pub">유튜브 등록일</label>
+          <input class="ed-meta-in" id="ed-pub" type="date" value="${esc(curPub)}" />
+        </div>
+        <div class="ed-meta-row">
+          <label class="ed-meta-lab" for="ed-lang">언어</label>
+          <select class="ed-meta-sel" id="ed-lang">
+            ${LANG_LIST.map((l) => `<option value="${l.code}"${l.code === curLang ? " selected" : ""}>${esc(l.name)}</option>`).join("")}
+          </select>
+        </div>
       </div>
     </div>
     <div class="scr-vt">${rowsData.length}문장 편집</div>` +
@@ -2034,6 +2184,8 @@ function renderScriptEdit(v, draft, metaDraft) {
 
 async function saveScriptEdit(v) {
   const title = ($("#ed-title") && $("#ed-title").value.trim()) || "";
+  const title_ko = ($("#ed-title-ko") && $("#ed-title-ko").value.trim()) || "";
+  const published = ($("#ed-pub") && $("#ed-pub").value.trim()) || "";
   const lang = ($("#ed-lang") && $("#ed-lang").value) || v.lang || "en";
   if (!title) return toast("영상 제목을 입력해주세요");
   const rows = $$("#scr-body .ed-row");
@@ -2055,12 +2207,13 @@ async function saveScriptEdit(v) {
   try {
     const r = await api(`/api/videos/${v.id}/segs`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, lang, segs }),
+      body: JSON.stringify({ title, title_ko, published, lang, segs }),
     });
     delete SCRC[v.id];
+    const upd = { title: r.title, title_ko: r.title_ko, published: r.published, lang: r.lang, segs: r.segs, n: r.n };
     const i = S.videos.findIndex((x) => x.id === v.id);
-    if (i >= 0) S.videos[i] = { ...S.videos[i], title: r.title, lang: r.lang, segs: r.segs, n: r.n };
-    if (S.cur && S.cur.id === v.id) { Object.assign(S.cur, { title: r.title, lang: r.lang, segs: r.segs, n: r.n }); }
+    if (i >= 0) S.videos[i] = { ...S.videos[i], ...upd };
+    if (S.cur && S.cur.id === v.id) { Object.assign(S.cur, upd); }
     SCR.edit = false;
     renderVideos();
     loadHome();
@@ -2143,6 +2296,8 @@ function openAddTs() {
 async function saveTsVideo() {
   const url = ($("#ts-url") && $("#ts-url").value.trim()) || "";
   const title = ($("#ts-title") && $("#ts-title").value.trim()) || "";
+  const title_ko = ($("#ts-title-ko") && $("#ts-title-ko").value.trim()) || "";
+  const published = ($("#ts-pub") && $("#ts-pub").value.trim()) || "";
   const lang = ($("#ts-lang") && $("#ts-lang").value) || learnLang();
   const script = ($("#ts-body") && $("#ts-body").value) || "";
   const phrases_text = (document.getElementById("ts-phrases") && document.getElementById("ts-phrases").value) || "";
@@ -2151,7 +2306,7 @@ async function saveTsVideo() {
   const btn = $("#btn-save-ts");
   if (btn) btn.disabled = true;
   try {
-    const r = await jsonPost("/api/videos", { url, title, lang, script, phrases_text });
+    const r = await jsonPost("/api/videos", { url, title, title_ko, published, lang, script, phrases_text });
     (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
     const tf = $("#ts-file");
     if (tf && tf.files && tf.files[0]) {
@@ -2163,6 +2318,8 @@ async function saveTsVideo() {
     const tpEl = document.getElementById("ts-phrases"); if (tpEl) tpEl.value = "";
     if ($("#ts-url")) $("#ts-url").value = "";
     if ($("#ts-title")) $("#ts-title").value = "";
+    if ($("#ts-title-ko")) $("#ts-title-ko").value = "";
+    if ($("#ts-pub")) $("#ts-pub").value = "";
     if ($("#ts-title-state")) $("#ts-title-state").textContent = "";
     await loadVideos();
     await loadHome();
@@ -2180,6 +2337,8 @@ async function saveTsVideo() {
 async function saveBlocks() {
   const url = $("#sy-url").value.trim();
   const title = $("#sy-title").value.trim();
+  const title_ko = ($("#sy-title-ko") && $("#sy-title-ko").value.trim()) || "";
+  const published = ($("#sy-pub") && $("#sy-pub").value.trim()) || "";
   const native = $("#sy-ko").value;
   const sel = $("#sy-lang");
   const lang = (sel && sel.value) || learnLang();
@@ -2194,7 +2353,7 @@ async function saveBlocks() {
   const btn = $("#btn-save-blocks");
   if (btn) btn.disabled = true;
   try {
-    const r = await jsonPost("/api/videos", { url, title, native, blocks, lang, phrases_text });
+    const r = await jsonPost("/api/videos", { url, title, title_ko, published, native, blocks, lang, phrases_text });
     (r.warnings || []).slice(0, 2).forEach((w) => toast(w, 3200));
     try { await attachAddAudio(r.video.id); }
     catch (e2) { toast("원본 음성 연결 실패: " + e2.message, 5200); }
@@ -2204,6 +2363,8 @@ async function saveBlocks() {
     const spEl = document.getElementById("sy-phrases"); if (spEl) spEl.value = "";
     if ($("#sy-url")) $("#sy-url").value = "";
     if ($("#sy-title")) $("#sy-title").value = "";
+    if ($("#sy-title-ko")) $("#sy-title-ko").value = "";
+    if ($("#sy-pub")) $("#sy-pub").value = "";
     await loadVideos();
     const msg = phrases_text.trim()
       ? `영상을 추가했습니다 · 구문 ${r.phrases_matched || 0}곳 적용`
@@ -2216,10 +2377,11 @@ async function saveBlocks() {
   }
 }
 
-async function fetchTitleFor(urlSel, titleSel, stateSel) {
+async function fetchTitleFor(urlSel, titleSel, stateSel, pubSel) {
   const url = ($(urlSel) && $(urlSel).value.trim()) || "";
   const state = $(stateSel);
   const titleEl = $(titleSel);
+  const pubEl = pubSel ? $(pubSel) : null;
   if (!url || !titleEl) return;
   if (state) state.textContent = "불러오는 중…";
   try {
@@ -2232,13 +2394,17 @@ async function fetchTitleFor(urlSel, titleSel, stateSel) {
     } else if (state) {
       state.textContent = "· 제목을 직접 입력하세요";
     }
+    if (pubEl && r && r.published && (!pubEl.value.trim() || pubEl.dataset.auto === "1")) {
+      pubEl.value = r.published;
+      pubEl.dataset.auto = "1";
+    }
   } catch {
     if (state) state.textContent = "· 제목을 직접 입력하세요";
   }
 }
 
-function fetchTitle() { return fetchTitleFor("#sy-url", "#sy-title", "#sy-title-state"); }
-function fetchTsTitle() { return fetchTitleFor("#ts-url", "#ts-title", "#ts-title-state"); }
+function fetchTitle() { return fetchTitleFor("#sy-url", "#sy-title", "#sy-title-state", "#sy-pub"); }
+function fetchTsTitle() { return fetchTitleFor("#ts-url", "#ts-title", "#ts-title-state", "#ts-pub"); }
 
 function onUrlInput(fn, urlSel) {
   clearTimeout(titleTimer);
@@ -2250,6 +2416,8 @@ function onUrlInput(fn, urlSel) {
 async function startSyncFromAdd() {
   const url = $("#sy-url").value.trim();
   const title = $("#sy-title").value.trim();
+  const titleKo = ($("#sy-title-ko") && $("#sy-title-ko").value.trim()) || "";
+  const published = ($("#sy-pub") && $("#sy-pub").value.trim()) || "";
   const first = $("#sy-text");
   const text = first ? first.value : "";
   const lang = ($("#sy-lang") && $("#sy-lang").value) || learnLang();
@@ -2260,7 +2428,7 @@ async function startSyncFromAdd() {
   if (!(af && af.files && af.files[0])) return toast("원본 음성 파일을 선택해주세요");
   $("#sheet-add").hidden = true;
   if (!window.LangclipSync) return toast("싱크 모듈을 불러오지 못했습니다");
-  await window.LangclipSync.start({ url, title, text, lang, phrasesText });
+  await window.LangclipSync.start({ url, title, titleKo, published, text, lang, phrasesText });
 }
 
 /* ================= 이벤트 ================= */
@@ -2290,7 +2458,23 @@ function bind() {
   $("#ts-url").addEventListener("blur", fetchTsTitle);
   $("#ts-url").addEventListener("paste", () => setTimeout(() => onUrlInput(fetchTsTitle, "#ts-url"), 60));
 
-  $("#btn-start").onclick = () => {
+  const bSort = $("#btn-list-sort");
+  if (bSort) bSort.onclick = openSortSheet;
+  $$("#sort-list .sort-opt").forEach((b) => {
+    b.onclick = () => {
+      setListSort(b.dataset.sort);
+      const sh = $("#sheet-sort"); if (sh) sh.hidden = true;
+      renderVideos();
+    };
+  });
+  const bHelp = $("#dk-help-btn");
+  if (bHelp) bHelp.onclick = openVocabGuide;
+  const vgOk = $("#vg-ok");
+  if (vgOk) vgOk.onclick = closeVocabGuide;
+  const vgBg = $("#vg-bg");
+  if (vgBg) vgBg.onclick = closeVocabGuide;
+  const bStart = $("#btn-start");
+  if (bStart) bStart.onclick = () => {
     const f = S.progress && S.progress.focus;
     if (!f) return;
     jumpTo(f.id, 0);
@@ -2489,6 +2673,8 @@ function bind() {
       if (tc && !tc.hidden) { e.preventDefault(); $("#tcele-cta").click(); return; }
       const ce = $("#cele");
       if (ce && !ce.hidden) { e.preventDefault(); $("#cele-cta").click(); return; }
+      const vg = $("#vocab-guide");
+      if (vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
       const ob = $("#ob");
       if (ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
       const ag = $("#auth-gate");
@@ -2505,6 +2691,8 @@ function bind() {
       }
     }
     if (e.key === "Escape") {
+      const vg = $("#vocab-guide");
+      if (vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
       const ob = $("#ob");
       if (ob && !ob.hidden && OB.tour) { e.preventDefault(); obClose(); return; }
     }
@@ -2626,9 +2814,10 @@ async function loadRanking() {
 
 const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-rank", "s-settings"];
 function hasOpenOverlay() {
-  const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"), tp = document.getElementById("test-pop");
+  const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"),
+    tp = document.getElementById("test-pop"), vg = document.getElementById("vocab-guide");
   return (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)
-    || (tp && !tp.hidden) || !!document.querySelector(".sheet-wrap:not([hidden])");
+    || (tp && !tp.hidden) || (vg && !vg.hidden) || !!document.querySelector(".sheet-wrap:not([hidden])");
 }
 function switchMainTab(id, back) {
   const next = $("#" + id);
@@ -3931,6 +4120,8 @@ stopAudioBar = function () {
     if (tcele && !tcele.hidden) { tcele.hidden = true; return true; }
     const cele = $("#cele");
     if (cele && !cele.hidden) { cele.hidden = true; return true; }
+    const vg = $("#vocab-guide");
+    if (vg && !vg.hidden) { closeVocabGuide(); return true; }
     const wp = $("#word-pop");
     if (wp && !wp.hidden) { closeWord(); return true; }
     const tp = document.getElementById("test-pop");

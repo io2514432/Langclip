@@ -8,7 +8,7 @@
 (function () {
   "use strict";
   const ST = {
-    url: "", title: "", lang: "en", items: [], marks: [],
+    url: "", title: "", titleKo: "", published: "", lang: "en", items: [], marks: [],
     sentences: [], player: null, ready: false, speed: 1,
     clock: 0, finished: false, need: 0, pending: null,
     uploadedAid: "", durFixed: 0,
@@ -55,7 +55,10 @@
     try {
       const r = await App().jsonPost("/api/sync/split", { text, split_sentences: true });
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
-      ST.url = url; ST.title = title; ST.items = r.items;
+      ST.url = url; ST.title = title;
+      ST.titleKo = (opts.titleKo || "").trim();
+      ST.published = (opts.published || "").trim();
+      ST.items = r.items;
       ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
       ST.phrasesText = opts.phrasesText || "";
       ST.mode = "new"; ST.vid = "";
@@ -280,7 +283,8 @@
         return;
       }
       const r = await App().jsonPost("/api/sync/apply", {
-        url: ST.url, title: ST.title, vid: null, lang: ST.lang || "en",
+        url: ST.url, title: ST.title, title_ko: ST.titleKo || "", published: ST.published || "",
+        vid: null, lang: ST.lang || "en",
         sentences: ST.sentences,
         duration: duration(),
         phrases_text: ST.phrasesText || "",
@@ -354,7 +358,10 @@
     try {
       const r = await App().jsonPost("/api/sync/split", { text, split_sentences: true });
       if (!r.items || !r.items.length) throw new Error("문장을 찾지 못했습니다");
-      ST.url = url; ST.title = title; ST.items = r.items;
+      ST.url = url; ST.title = title;
+      ST.titleKo = (opts.titleKo || "").trim();
+      ST.published = (opts.published || "").trim();
+      ST.items = r.items;
       ST.lang = opts.lang || ($("#sy-lang") && $("#sy-lang").value) || (App() && App().learnLang ? App().learnLang() : "en");
       ST.phrasesText = opts.phrasesText || "";
       ST.mode = "new"; ST.vid = "";
@@ -565,6 +572,8 @@
     if (bauto) bauto.onclick = () => auto({
       url: ($("#sy-url") || {}).value || "",
       title: ($("#sy-title") || {}).value || "",
+      titleKo: ($("#sy-title-ko") || {}).value || "",
+      published: ($("#sy-pub") || {}).value || "",
       text: ($("#sy-text") || {}).value || "",
       lang: ($("#sy-lang") || {}).value || "",
     });

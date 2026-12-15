@@ -382,8 +382,9 @@
     return energy.map((v) => v >= floor);
   }
 
-  function activeRatio(target, player) {
-    const ta = maskFloor(target, 0.15).filter(Boolean).length;
+  function activeRatio(target, player, rate) {
+    const r = (typeof rate === "number" && rate > 0 && rate <= 2) ? rate : 1.0;
+    const ta = maskFloor(target, 0.15).filter(Boolean).length / r;
     const pa = maskFloor(player, 0.15).filter(Boolean).length;
     if (ta === 0) return pa === 0 ? 1 : 0;
     return pa / ta;
@@ -450,20 +451,21 @@
     return first < 0 ? [0, 0] : [first * secPerFrame, last * secPerFrame];
   }
 
-  function timingScore(targetRaw, playerRaw, padSec) {
+  function timingScore(targetRaw, playerRaw, padSec, rate) {
+    const r = (typeof rate === "number" && rate > 0 && rate <= 2) ? rate : 1.0;
     const tr = trimRelative(targetRaw);
     const pr = trimRelative(playerRaw);
     if (!tr.length || !pr.length) return 0;
 
     const iou = iouScore(maskFloor(tr, 0.40), maskFloor(pr, 0.40));
-    const dur = lengthMul(activeRatio(targetRaw, playerRaw));
+    const dur = lengthMul(activeRatio(targetRaw, playerRaw, r));
     const bursts = burstSimilarity(tr, pr);
 
     const pad = padSec > 0 ? padSec : 0;
     const [t0, t1] = activeSpanSec(targetRaw);
     const [p0, p1] = activeSpanSec(playerRaw);
-    const onsetErr = Math.abs(p0 - (t0 + pad));
-    const endErr = Math.abs(p1 - (t1 + pad));
+    const onsetErr = Math.abs(p0 - (t0 / r + pad));
+    const endErr = Math.abs(p1 - (t1 / r + pad));
     const syncErr = 0.5 * (onsetErr + endErr);
     const sync = Math.exp(-Math.max(0, syncErr - 0.08) / 0.25);
 
@@ -567,6 +569,7 @@
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const o = opts || {};
     const padSec = typeof o.padSec === "number" ? o.padSec : 0.5;
+    const rate = (typeof o.rate === "number" && o.rate > 0 && o.rate <= 2) ? o.rate : 1.0;
     const cacheKey = o.cacheKey || "";
 
     const ref = getRefFeatures(refMono, refSr, cacheKey);
@@ -589,7 +592,7 @@
     }
 
     const p = pitchScore(ref.pitch, takePitch);
-    const tScore = timingScore(ref.energy, takeEnergy, padSec);
+    const tScore = timingScore(ref.energy, takeEnergy, padSec, rate);
     const eScore = energyScore(ref.energy, takeEnergy);
 
     let raw = 0.40 * p.score + 0.35 * tScore + 0.25 * eScore;

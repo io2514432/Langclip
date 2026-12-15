@@ -238,9 +238,10 @@ async function playOriginalSeg(seg, delaySec = 0) {
   const au = S.cur && S.cur.audio;
   if (!au || !au.url) return null;
   const offSec = Math.max(0, seg.start - Number(au.offset || 0));
-  const segDur = SH.segDur || Math.max(0.6, seg.end - seg.start);
+  const rate = SH.rate || 1;
+  const rawSegDur = SH.rawSegDur || Math.max(0.6, seg.end - seg.start);
 
-  if (SH.decoded && SH.audioUrl === au.url) {
+  if (rate === 1 && SH.decoded && SH.audioUrl === au.url) {
     try {
       const ctx = SH.actx || (SH.actx = new (window.AudioContext || window.webkitAudioContext)());
       if (ctx.state === "suspended") await ctx.resume();
@@ -249,7 +250,7 @@ async function playOriginalSeg(seg, delaySec = 0) {
       src.buffer = SH.decoded;
       src.connect(ctx.destination);
       const avail = Math.max(0.05, SH.decoded.duration - offSec);
-      const playDur = Math.min(segDur, avail);
+      const playDur = Math.min(rawSegDur, avail);
       const startAt = ctx.currentTime + 0.02;
       src.start(startAt + delaySec, offSec, playDur);
       SH.bufSrc = src;
@@ -261,11 +262,20 @@ async function playOriginalSeg(seg, delaySec = 0) {
   if (SH.audio.src !== au.url) SH.audio.src = au.url;
   try {
     SH.audio.pause();
+    SH.audio.playbackRate = rate;
+    try {
+      SH.audio.preservesPitch = true;
+      SH.audio.mozPreservesPitch = true;
+      SH.audio.webkitPreservesPitch = true;
+    } catch {}
     SH.audio.currentTime = offSec;
     if (delaySec > 0) {
       clearTimeout(SH.padTimer);
       SH.padTimer = setTimeout(() => {
-        if (SH.phase === "listen" && SH.audio) SH.audio.play().catch(() => {});
+        if (SH.phase === "listen" && SH.audio) {
+          SH.audio.playbackRate = rate;
+          SH.audio.play().catch(() => {});
+        }
       }, Math.round(delaySec * 1000));
     } else {
       await SH.audio.play().catch(() => {});
@@ -292,12 +302,15 @@ function onShadowBtn() {
 async function startShadow() {
   if (!S.cur || !S.seg) return;
   if (!S.player || !S.ready) return toast("플레이어 준비 중입니다");
-  try { if (typeof S.player.setPlaybackRate === "function") S.player.setPlaybackRate(1); } catch {}
+  const rate = typeof window.getShadowRate === "function" ? window.getShadowRate() : 1;
+  try { if (typeof S.player.setPlaybackRate === "function") S.player.setPlaybackRate(rate); } catch {}
 
   const seg = S.seg;
   const au = S.cur.audio;
+  SH.rate = rate;
   SH.pad = SH_PAD;
-  SH.segDur = Math.max(0.6, seg.end - seg.start);
+  SH.rawSegDur = Math.max(0.6, seg.end - seg.start);
+  SH.segDur = SH.rawSegDur / rate;
   SH.dur = SH.segDur + SH.pad * 2;
   SH.user = [];
   SH.playT = 0;
@@ -660,6 +673,7 @@ async function envScore(seg) {
     const cacheKey = `${au.url}:${refStart.toFixed(2)}:${refEnd.toFixed(2)}`;
     const cc = window.CopyCatScorer.judgeSpeech(refMono, buf.sampleRate, takeCh, dec.sampleRate, {
       padSec: SH_PAD,
+      rate: SH.rate || 1,
       cacheKey,
     });
     return {
@@ -687,7 +701,7 @@ async function envScore(seg) {
 
   const refTrim = envTrimResample(refInfo.env, ENV_N);
   const takeTrim = envTrimResample(takeInfo.env, ENV_N);
-  const refActiveDur = refSegDur * refTrim.activeRatio;
+  const refActiveDur = (refSegDur / (SH.rate || 1)) * refTrim.activeRatio;
   const takeActiveDur = (dec.duration || (takeCh.length / dec.sampleRate)) * takeTrim.activeRatio;
 
   let d = 1;

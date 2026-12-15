@@ -447,6 +447,11 @@ def audio_public(v: dict, d: dict) -> dict | None:
             "license": a.get("license", "")}
 
 
+def _norm_date(s: str) -> str:
+    m = re.match(r"^\s*(\d{4}-\d{2}-\d{2})", str(s or ""))
+    return m.group(1) if m else ""
+
+
 def video_public(v: dict, d: dict) -> dict:
     # 재생·파형용이므로 url 이 있는 audio_public 을 써야 한다.
     # _feats_audio 는 내부 레코드(key)를 돌려주므로 url 이 없어
@@ -456,6 +461,8 @@ def video_public(v: dict, d: dict) -> dict:
         au = None   # 파일이 없으면 재생·채점 불가 → 오디오 없음으로 취급
     st = prog.stage_of(v["id"], len(v["segs"]))
     return {"id": v["id"], "yt": v["yt"], "title": v["title"],
+            "title_ko": v.get("title_ko") or "",
+            "published": v.get("published") or "",
             "segs": v["segs"], "n": len(v["segs"]),
             "audio": au, "has_audio": au is not None,
             "complete": prog.is_complete(v["id"]),
@@ -617,8 +624,14 @@ def add_video(payload: dict, request: Request):
     pstats = apply_phrases_to_segs(segs, phrases_raw, lang_code) if phrases_raw.strip() else {
         "phrases_text": "", "matched_entries": 0, "matched_total": 0, "unmatched": [],
     }
+    title_ko = str(payload.get("title_ko") or "").strip()[:80]
+    published = _norm_date(str(payload.get("published") or ""))
+    if not published and vid_yt in _YT_META:
+        published = _norm_date(_YT_META[vid_yt]["data"].get("published") or "")
     rec = {"id": vid, "yt": vid_yt,
            "title": title[:80] or f"YouTube {vid_yt}",
+           "title_ko": title_ko,
+           "published": published,
            "thumb": f"https://i.ytimg.com/vi/{vid_yt}/mqdefault.jpg",
            "lang": lang_code, "langs": codes,
            "segs": segs, "audio_id": payload.get("audio_id"),
@@ -763,6 +776,10 @@ def patch_segs(vid: str, payload: dict, request: Request):
         if not t:
             raise HTTPException(422, "영상 제목을 입력해주세요")
         v["title"] = t
+    if "title_ko" in payload:
+        v["title_ko"] = str(payload.get("title_ko") or "").strip()[:80]
+    if "published" in payload:
+        v["published"] = _norm_date(str(payload.get("published") or ""))
     if "lang" in payload:
         v["lang"] = langs.ok(str(payload.get("lang") or "en"))
     cur = v.get("segs") or []
@@ -797,7 +814,9 @@ def patch_segs(vid: str, payload: dict, request: Request):
     d["videos"][vid] = v
     save_db(d)
     return {"ok": True, "segs": out, "n": len(out),
-            "title": v.get("title", ""), "lang": langs.ok(v.get("lang")), "notes_updated": 0}
+            "title": v.get("title", ""), "title_ko": v.get("title_ko", ""),
+            "published": v.get("published", ""),
+            "lang": langs.ok(v.get("lang")), "notes_updated": 0}
 
 
 @app.put("/api/videos/{vid}/script")
@@ -1279,10 +1298,11 @@ def score_segment(vid: str, idx: int, take: UploadFile | None = File(None),
 def get_progress(lang: str = ""):
     d = db()
     videos = d["videos"]
+    target = ""
     if (lang or "").strip():
         target = langs.ok(lang)
         videos = {k: v for k, v in videos.items() if langs.ok(v.get("lang")) == target}
-    return prog.progress(videos)
+    return prog.progress(videos, lang=target)
 
 
 # ---- 북마크 / 오답노트 / 단어장
@@ -1359,17 +1379,31 @@ def yt_meta(url: str = ""):
         return {**hit["data"], "cached": True}
     target = ("https://www.youtube.com/oembed?format=json&url="
               + urllib.parse.quote(f"https://www.youtube.com/watch?v={yt}", safe=""))
-    data = {"ok": False, "id": yt, "title": "", "author": "",
+    data = {"ok": False, "id": yt, "title": "", "author": "", "published": "",
             "thumb": f"https://i.ytimg.com/vi/{yt}/mqdefault.jpg"}
     try:
         req = urllib.request.Request(target, headers={
             "User-Agent": "Mozilla/5.0 (Langclip/4.0)", "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=6) as r:
+        with urllib.request.urlopen(req, timeout=5) as r:
             j = json.loads(r.read().decode("utf-8"))
         data.update({"ok": bool(j.get("title")), "title": j.get("title", "")[:120],
                      "author": j.get("author_name", "")[:80]})
     except Exception as _e:
         logs.log_err("srv:yt_meta", _e)
+    try:
+        wreq = urllib.request.Request(
+            f"https://www.youtube.com/watch?v={yt}",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+                     "Accept-Language": "en-US,en;q=0.9"})
+        with urllib.request.urlopen(wreq, timeout=5) as wr:
+            html_s = wr.read().decode("utf-8", errors="ignore")
+        m = (re.search(r'"publishDate"\s*:\s*"(\d{4}-\d{2}-\d{2})', html_s)
+             or re.search(r'"uploadDate"\s*:\s*"(\d{4}-\d{2}-\d{2})', html_s)
+             or re.search(r'datePublished[^>]*content="(\d{4}-\d{2}-\d{2})', html_s))
+        if m:
+            data["published"] = m.group(1)
+    except Exception:
+        pass
     _YT_META[yt] = {"at": time.time(), "data": data}
     if len(_YT_META) > 500:
         for k in list(_YT_META)[:100]:
@@ -1449,7 +1483,13 @@ def sync_apply(payload: dict, request: Request):
             raise HTTPException(422, "쇼츠 주소가 필요합니다")
         vid = "v" + os.urandom(4).hex()
         yt = yt_id(url)
+        title_ko = str(payload.get("title_ko") or "").strip()[:80]
+        published = _norm_date(str(payload.get("published") or ""))
+        if not published and yt in _YT_META:
+            published = _norm_date(_YT_META[yt]["data"].get("published") or "")
         d["videos"][vid] = {"id": vid, "yt": yt, "title": title[:80] or f"YouTube {yt}",
+                            "title_ko": title_ko,
+                            "published": published,
                             "thumb": f"https://i.ytimg.com/vi/{yt}/mqdefault.jpg",
                             "lang": lang_code, "langs": [lang_code],
                             "segs": segs, "audio_id": payload.get("audio_id"),

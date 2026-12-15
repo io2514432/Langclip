@@ -36,6 +36,8 @@ def main_test() -> None:
     r = c.post("/api/videos", json={
         "url": "https://www.youtube.com/shorts/aqz-KE-bpKQ",
         "title": "Fe y Gracia",
+        "title_ko": "믿음과 은혜",
+        "published": "2025-11-20",
         "lang": "es",
         "script": sample,
     })
@@ -43,8 +45,11 @@ def main_test() -> None:
     j = r.json()
     vid = j["video"]["id"]
     assert j["video"]["lang"] == "es" and len(j["segs"]) == 3, j
+    assert j["video"]["title_ko"] == "믿음과 은혜" and j["video"]["published"] == "2025-11-20", j["video"]
     assert abs(j["segs"][0]["start"] - 1.2) < 1e-6 and abs(j["segs"][0]["end"] - 4.5) < 1e-6
-    print("  ✓ POST /api/videos 타임스탬프+언어 일괄 저장 통과")
+    gv = c.get(f"/api/videos/{vid}").json()
+    assert gv["title_ko"] == "믿음과 은혜" and gv["published"] == "2025-11-20", gv
+    print("  ✓ POST /api/videos 타임스탬프+언어+한글제목+등록일 일괄 저장 통과")
 
     # 3) 대본 편집: 중간 문장(1번 인덱스) 삭제 + 새 문장(orig_i: None) 추가
     #    기존 0번 문장에 phrases 메타데이터를 넣어 보존 여부도 함께 검증
@@ -59,13 +64,15 @@ def main_test() -> None:
     ]
     pr = c.patch(f"/api/videos/{vid}/segs", json={
         "title": "제목 수정 테스트",
+        "title_ko": "한국어 제목 수정",
+        "published": "2026-01-05",
         "lang": "en",
         "segs": patched,
     })
     assert pr.status_code == 200, pr.text
     pj = pr.json()
     assert pj["n"] == 3 and len(pj["segs"]) == 3, pj
-    assert pj["title"] == "제목 수정 테스트" and pj["lang"] == "en", pj
+    assert pj["title"] == "제목 수정 테스트" and pj["title_ko"] == "한국어 제목 수정" and pj["published"] == "2026-01-05" and pj["lang"] == "en", pj
     assert [s["i"] for s in pj["segs"]] == [0, 1, 2], pj["segs"]
     assert pj["segs"][0].get("phrases") == [{"start": 0, "end": 1, "meaning": "테스트"}]
     assert pj["segs"][2]["en"] == "Amen." and pj["segs"][2]["text"] == "Amen."

@@ -17,8 +17,10 @@ from __future__ import annotations
 import langs
 
 import contextvars
+import hashlib
 import html
 import json
+import random
 import sqlite3
 from contextlib import closing
 import os
@@ -413,25 +415,43 @@ def memorized(vid: str, n_segs: int) -> dict:
     return {"pct": round(s / n_segs, 1), "done": 0, "total": n_segs, "tried": tried}
 
 
+def _has_any_medal(vid: str) -> bool:
+    return bool(medals(vid)) or is_complete(vid)
+
+
 # ---------------------------------------------------------------- 현황
-def today_focus(videos: dict) -> dict | None:
+def today_focus(videos: dict, lang: str = "") -> dict | None:
     if not videos:
         return None
-    today = _today().isoformat()
+    today_d = _today()
+    today = today_d.isoformat()
     last_today = attempts(today)
     picked = None
     pinned = [v for v in videos.values() if v.get("pick")]
     if pinned:
-        open_p = [v for v in pinned if not is_complete(v["id"])]
-        picked = (open_p or pinned)[0]
-    if picked is None and last_today:
-        picked = videos.get(last_today[-1].get("vid"))
+        open_p = [v for v in pinned if not _has_any_medal(v["id"])]
+        if open_p:
+            picked = open_p[0]
     if picked is None:
-        open_v = [v for v in videos.values() if not is_complete(v["id"])]
-        picked = (open_v or list(videos.values()))[0]
+        vids = sorted(videos.keys())
+        n_v = len(vids)
+        day_num = max(0, (today_d - date(2025, 1, 1)).days)
+        cycle = day_num // n_v
+        pos = day_num % n_v
+        seed_bytes = hashlib.sha256(f"langclip-daily:{lang or 'all'}:{cycle}".encode("utf-8")).digest()
+        order = vids[:]
+        random.Random(int.from_bytes(seed_bytes[:8], "big")).shuffle(order)
+        for off in range(n_v):
+            cand = order[(pos + off) % n_v]
+            if not _has_any_medal(cand):
+                picked = videos[cand]
+                break
+        if picked is None:
+            picked = videos[order[pos]]
     n = len(picked.get("segs", []))
     n_today = len({r.get("idx") for r in last_today if r.get("vid") == picked["id"]})
     return {"id": picked["id"], "title": picked.get("title", ""),
+            "title_ko": picked.get("title_ko") or "",
             "yt": picked.get("yt", ""), "segs": n,
             "memorized": memorized(picked["id"], n),
             "tried_today": n_today, "complete": is_complete(picked["id"]),
@@ -440,8 +460,8 @@ def today_focus(videos: dict) -> dict | None:
             "verify": verify_of(picked["id"])}
 
 
-def progress(videos: dict) -> dict:
-    return {"focus": today_focus(videos), "streak": streak(),
+def progress(videos: dict, lang: str = "") -> dict:
+    return {"focus": today_focus(videos, lang=lang), "streak": streak(),
             "completed": completed_count(),
             "total_attempts": count_attempts()}
 

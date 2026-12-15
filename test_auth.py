@@ -82,8 +82,8 @@ def main_test() -> None:
     assert len(n1["words"]) == 1 and n1["words"][0]["word"] == "faith", n1
     assert len(n2["words"]) == 1 and n2["words"][0]["word"] == "grace", n2
 
-    p1 = c1.get("/api/progress").json()
-    p2 = c2.get("/api/progress").json()
+    p1 = c1.get("/api/progress?lang=en").json()
+    p2 = c2.get("/api/progress?lang=en").json()
     assert p1["focus"]["stage"]["listen"] == 1 and p1["total_attempts"] == 1, p1
     assert p2["focus"]["stage"]["listen"] == 0 and p2["total_attempts"] == 0, p2
     print("  ✓ 단어 북마크·학습진도 계정별 완전 분리 확인")
