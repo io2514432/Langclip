@@ -299,7 +299,9 @@ def record_verify(vid: str, result: dict) -> dict:
     d = _verifies()
     d[vid] = rec
     _save(_p(VERIFY), d)
-    return {"record": rec, "first_clear": passed and not prev.get("ok"), "medals": medals(vid)}
+    stars_earned = _award_verify_stars(vid, rec)
+    return {"record": rec, "first_clear": passed and not prev.get("ok"),
+            "medals": medals(vid), "stars_earned": stars_earned}
 
 
 def reset_verify(vid: str) -> None:
@@ -388,19 +390,13 @@ def streak() -> dict:
 
 
 def ranking_stats_for(uid: str) -> tuple[int, int]:
-    """지정 계정의 (메달 보유 영상 수[영상당 최대 1개], 역대 최고 연속 학습 일수)를 반환한다."""
+    """지정 계정의 (누적 획득 별 수, 역대 최고 연속 학습 일수)를 반환한다."""
     tok = _UID.set(uid if _UID_RE.match((uid or "").strip()) else "")
     try:
-        vers = _verifies()
-        medals_n = 0
-        for rec in vers.values():
-            if not isinstance(rec, dict):
-                continue
-            st = rec.get("stages") or {}
-            if rec.get("ok") or any(isinstance(st.get(k), dict) and st[k].get("passed") for k in MEDAL_OF):
-                medals_n += 1
+        w = _world_load()
+        stars_n = _world_earned(w)
         best_n = int((streak() or {}).get("best") or 0)
-        return medals_n, best_n
+        return stars_n, best_n
     finally:
         _UID.reset(tok)
 
@@ -1082,7 +1078,9 @@ def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
     while len(d) > 3650:
         d.pop(sorted(d)[0], None)
     _save(_p(STAGE), d)
-    return stage_of(vid, n)
+    st = stage_of(vid, n)
+    st["stars_earned"] = _award_stage_stars(vid, day, st)
+    return st
 
 
 def stage_days() -> set[str]:
@@ -1214,3 +1212,210 @@ def prefetch_words(words, lang: str = "en") -> int:
         if (d or {}).get("found"):
             hit += 1
     return hit
+
+
+# ---------------------------------------------------------------- 별 원장 & 세계지도
+WORLD = "world.json"
+WORLD_MAP_FILE = Path(__file__).resolve().parent / "static" / "world_map.json"
+STAR_OF = {"beginner": 1, "intermediate": 3, "advanced": 5}
+CONTINENT_IDS = ("asia", "europe", "africa", "namerica", "samerica", "oceania")
+_WORLD_CAT: dict | None = None
+
+
+def _world_catalog() -> dict:
+    """정적 세계지도 JSON(175개국)을 한 번만 읽어 캐시한다."""
+    global _WORLD_CAT
+    if _WORLD_CAT is None:
+        raw = json.loads(WORLD_MAP_FILE.read_text(encoding="utf-8"))
+        countries = raw.get("countries") or []
+        by_id: dict[str, dict] = {}
+        by_cont: dict[str, list[dict]] = {c: [] for c in CONTINENT_IDS}
+        for c in countries:
+            cid = str(c.get("id") or "").upper()
+            cont = str(c.get("c") or "")
+            if cid:
+                by_id[cid] = c
+            if cont in by_cont:
+                by_cont[cont].append(c)
+        _WORLD_CAT = {"countries": countries, "by_id": by_id, "by_cont": by_cont}
+    return _WORLD_CAT
+
+
+def _earn_once(w: dict, key: str, n: int) -> int:
+    """동일 키 중복 적립을 막으며 별을 원장에 적립한다."""
+    if n <= 0 or not key:
+        return 0
+    ledger = w.setdefault("ledger", [])
+    if any(isinstance(e, dict) and e.get("k") == key for e in ledger):
+        return 0
+    ledger.append({"k": key, "n": int(n), "at": _now()})
+    return int(n)
+
+
+def _world_earned(w: dict) -> int:
+    return sum(int(e.get("n") or 0) for e in (w.get("ledger") or []) if isinstance(e, dict))
+
+
+def _world_balance(w: dict) -> int:
+    return max(0, _world_earned(w) - int(w.get("spent") or 0))
+
+
+def _world_load() -> dict:
+    """world.json 로드 및 기존 테스트 메달 기록 최초 1회 소급 적립."""
+    p = _p(WORLD)
+    raw = _load(p, {})
+    w = raw if isinstance(raw, dict) else {}
+    changed = not p.exists()
+    if int(w.get("round") or 0) < 1:
+        w["round"] = 1
+        changed = True
+    for k, dv in (("ledger", []), ("inv", {}), ("lit", {}), ("cont", {}), ("badges", [])):
+        if not isinstance(w.get(k), type(dv)):
+            w[k] = dv
+            changed = True
+    if not isinstance(w.get("spent"), int):
+        w["spent"] = int(w.get("spent") or 0)
+        changed = True
+    if not w.get("migrated"):
+        vers = _verifies()
+        for vid, rec in vers.items():
+            if not isinstance(rec, dict):
+                continue
+            st = _norm_stages(rec.get("stages") or {})
+            got_stage = False
+            for sk, pts in STAR_OF.items():
+                if isinstance(st.get(sk), dict) and st[sk].get("passed"):
+                    _earn_once(w, f"test:{vid}:{sk}", pts)
+                    got_stage = True
+            if not got_stage and rec.get("ok"):
+                _earn_once(w, f"test:{vid}:advanced", STAR_OF["advanced"])
+        w["migrated"] = True
+        changed = True
+    if changed:
+        _save(p, w)
+    return w
+
+
+def _world_save(w: dict) -> None:
+    _save(_p(WORLD), w)
+
+
+def _award_verify_stars(vid: str, rec: dict) -> int:
+    w = _world_load()
+    st = _norm_stages((rec or {}).get("stages") or {})
+    added = 0
+    for sk, pts in STAR_OF.items():
+        if isinstance(st.get(sk), dict) and st[sk].get("passed"):
+            added += _earn_once(w, f"test:{vid}:{sk}", pts)
+    if added > 0:
+        _world_save(w)
+    return added
+
+
+def _award_stage_stars(vid: str, day: str, st: dict) -> int:
+    w = _world_load()
+    added = 0
+    if st.get("time_ok"):
+        added += _earn_once(w, f"ring:{day}:{vid}:time", 1)
+    if st.get("listen_ok"):
+        added += _earn_once(w, f"ring:{day}:{vid}:listen", 1)
+    if st.get("shadow_ok"):
+        added += _earn_once(w, f"ring:{day}:{vid}:shadow", 1)
+    if st.get("stage1"):
+        added += _earn_once(w, f"ring:{day}:{vid}:all", 2)
+    if added > 0:
+        _world_save(w)
+    return added
+
+
+def award_review_daily() -> dict:
+    """단어장 일일복습 완료 시 하루 1회 별 3개를 지급한다."""
+    w = _world_load()
+    day = _today().isoformat()
+    added = _earn_once(w, f"review:{day}", 3)
+    if added > 0:
+        _world_save(w)
+    return {"stars_earned": added, "balance": _world_balance(w)}
+
+
+def world_state() -> dict:
+    w = _world_load()
+    cat = _world_catalog()
+    total = len(cat["countries"])
+    lit_count = len([cid for cid in (w.get("lit") or {}) if cid in cat["by_id"]])
+    return {
+        "round": int(w.get("round") or 1),
+        "balance": _world_balance(w),
+        "earned": _world_earned(w),
+        "spent": int(w.get("spent") or 0),
+        "lit": dict(w.get("lit") or {}),
+        "inv": dict(w.get("inv") or {}),
+        "cont": dict(w.get("cont") or {}),
+        "badges": list(w.get("badges") or []),
+        "total_countries": total,
+        "lit_count": lit_count,
+        "world_done": total > 0 and lit_count >= total,
+    }
+
+
+def world_light(code: str, amount: int | None = None) -> dict:
+    cat = _world_catalog()
+    cid = str(code or "").strip().upper()
+    c = cat["by_id"].get(cid)
+    if not c:
+        raise KeyError("존재하지 않는 국가입니다")
+    w = _world_load()
+    rnd = int(w.get("round") or 1)
+    if cid in w["lit"]:
+        raise ValueError("이미 빛이 밝혀진 나라입니다")
+    cost = int(c["cost"]) * rnd
+    cur = min(int(w["inv"].get(cid, 0)), cost)
+    rem = max(0, cost - cur)
+    bal = _world_balance(w)
+    req = rem if amount is None else int(amount)
+    take = min(rem, bal, max(0, req))
+    if take <= 0:
+        raise ValueError("별이 부족합니다")
+    new_inv = cur + take
+    w["inv"][cid] = new_inv
+    w["spent"] = int(w.get("spent") or 0) + take
+    now_lit = new_inv >= cost
+    cont_done = ""
+    cont_bonus = 0
+    if now_lit:
+        w["lit"][cid] = _today().isoformat()
+        cont_id = str(c.get("c") or "")
+        cont_list = cat["by_cont"].get(cont_id) or []
+        if cont_id and cont_id not in w["cont"] and all(x["id"] in w["lit"] for x in cont_list):
+            w["cont"][cont_id] = True
+            if len(w["cont"]) < len(CONTINENT_IDS):
+                cont_bonus = _earn_once(w, f"cont:{rnd}:{cont_id}", 10)
+            cont_done = cont_id
+    _world_save(w)
+    return {
+        "ok": True,
+        "code": cid,
+        "spent_now": take,
+        "now_lit": now_lit,
+        "continent_done": cont_done,
+        "continent_bonus": cont_bonus,
+        "state": world_state(),
+    }
+
+
+def world_next_round() -> dict:
+    cat = _world_catalog()
+    w = _world_load()
+    total = len(cat["countries"])
+    lit_count = len([cid for cid in (w.get("lit") or {}) if cid in cat["by_id"]])
+    if lit_count < total:
+        raise ValueError("세계지도의 모든 나라를 먼저 밝혀주세요")
+    rnd = int(w.get("round") or 1)
+    badge = {"r": rnd, "d": _nowdt().strftime("%Y.%m.%d")}
+    w["badges"].append(badge)
+    w["round"] = rnd + 1
+    w["inv"] = {}
+    w["lit"] = {}
+    w["cont"] = {}
+    _world_save(w)
+    return {"ok": True, "badge": badge, "state": world_state()}

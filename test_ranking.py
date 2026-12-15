@@ -95,11 +95,15 @@ def main_test() -> None:
     j = res.json()
     assert j["total"] == 3 and j["ok"] is True, j
 
-    assert [(x["rank"], x["id"], x["value"], x["me"]) for x in j["medals"]] == [
-        (1, "Grace", 2, True),
+    # Grace: v_en1 초중고(1+3+5=9) + v_es1 초급(1) + v_en1 일일학습 링 3개+완료(5) = 누적 15★
+    # 민수: v_en1 초급(1) = 누적 1★
+    # Paul: 0★
+    assert [(x["rank"], x["id"], x["value"], x["me"]) for x in j["stars"]] == [
+        (1, "Grace", 15, True),
         (2, "민수", 1, False),
         (3, "Paul", 0, False),
-    ], j["medals"]
+    ], j["stars"]
+    assert j["medals"] == j["stars"], j["medals"]
 
     # 연속 학습 순위는 역대 최고(best) 기준: 민수(4일) > Grace(1일) > Paul(0일)
     assert [(x["rank"], x["id"], x["value"], x["me"]) for x in j["streak"]] == [
@@ -110,7 +114,8 @@ def main_test() -> None:
 
     assert j["me"] == {
         "id": "Grace",
-        "medals": {"rank": 1, "value": 2},
+        "stars": {"rank": 1, "value": 15},
+        "medals": {"rank": 1, "value": 15},
         "streak": {"rank": 2, "value": 1},
     }, j["me"]
 

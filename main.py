@@ -1364,6 +1364,42 @@ def review_grade(payload: dict):
         g = 2
     return {"ok": True, **prog.review_grade(cid, g)}
 
+
+@app.post("/api/review/complete")
+def review_complete():
+    return {"ok": True, **prog.award_review_daily()}
+
+
+@app.get("/api/world")
+def get_world():
+    return {"ok": True, **prog.world_state()}
+
+
+@app.post("/api/world/light")
+def post_world_light(payload: dict):
+    code = str(payload.get("code") or "").strip().upper()
+    if not code:
+        raise HTTPException(422, "국가 코드가 없습니다")
+    amt = payload.get("amount")
+    try:
+        amount = None if amt is None else int(amt)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "투입할 별 개수가 올바르지 않습니다")
+    try:
+        return prog.world_light(code, amount)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/world/next-round")
+def post_world_next_round():
+    try:
+        return prog.world_next_round()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
 # ---- 유튜브 메타(제목 자동 채우기)
 _YT_META: dict[str, dict] = {}
 
@@ -1687,7 +1723,7 @@ def auth_logout():
 
 @app.get("/api/ranking")
 def get_ranking():
-    """전체 계정 기준 메달 갯수(영상당 최대 1개) 및 연속 학습 일수 랭킹을 반환한다."""
+    """전체 계정 기준 누적 획득 별 및 역대 최고 연속 학습 일수 랭킹을 반환한다."""
     with _ACCTS_LOCK:
         accts = _load_accounts()
     me_uid = prog.current_uid()
@@ -1695,61 +1731,63 @@ def get_ranking():
     for uid, rec in accts.items():
         if not isinstance(rec, dict) or not rec.get("id"):
             continue
-        m_cnt, s_cnt = prog.ranking_stats_for(uid)
+        st_cnt, s_cnt = prog.ranking_stats_for(uid)
         raw.append({
             "uid": uid,
             "id": str(rec["id"]),
-            "medals": m_cnt,
+            "stars": st_cnt,
             "streak": s_cnt,
             "created_at": str(rec.get("created_at") or ""),
         })
 
-    medals_sorted = sorted(
-        raw, key=lambda x: (-x["medals"], -x["streak"], x["created_at"], x["id"].lower())
+    stars_sorted = sorted(
+        raw, key=lambda x: (-x["stars"], -x["streak"], x["created_at"], x["id"].lower())
     )
     streak_sorted = sorted(
-        raw, key=lambda x: (-x["streak"], -x["medals"], x["created_at"], x["id"].lower())
+        raw, key=lambda x: (-x["streak"], -x["stars"], x["created_at"], x["id"].lower())
     )
 
-    medals_rows = [
+    stars_rows = [
         {
             "rank": i + 1,
             "id": x["id"],
-            "value": x["medals"],
-            "medals": x["medals"],
+            "value": x["stars"],
+            "stars": x["stars"],
             "streak": x["streak"],
             "me": x["uid"] == me_uid,
         }
-        for i, x in enumerate(medals_sorted)
+        for i, x in enumerate(stars_sorted)
     ]
     streak_rows = [
         {
             "rank": i + 1,
             "id": x["id"],
             "value": x["streak"],
-            "medals": x["medals"],
+            "stars": x["stars"],
             "streak": x["streak"],
             "me": x["uid"] == me_uid,
         }
         for i, x in enumerate(streak_sorted)
     ]
 
-    me_med = next((r for r in medals_rows if r["me"]), None)
+    me_st = next((r for r in stars_rows if r["me"]), None)
     me_str = next((r for r in streak_rows if r["me"]), None)
     me_info = (
         {
-            "id": me_med["id"],
-            "medals": {"rank": me_med["rank"], "value": me_med["value"]},
+            "id": me_st["id"],
+            "stars": {"rank": me_st["rank"], "value": me_st["value"]},
+            "medals": {"rank": me_st["rank"], "value": me_st["value"]},
             "streak": {"rank": me_str["rank"], "value": me_str["value"]},
         }
-        if me_med and me_str
+        if me_st and me_str
         else None
     )
     return {
         "ok": True,
         "updated_at": prog._nowdt().strftime("%Y-%m-%d %H:%M"),
         "total": len(raw),
-        "medals": medals_rows,
+        "stars": stars_rows,
+        "medals": stars_rows,
         "streak": streak_rows,
         "me": me_info,
     }
@@ -1771,6 +1809,10 @@ PUBLIC_ALLOW = {
     ("GET", "/api/notes"),
     ("GET", "/api/review"),
     ("GET", "/api/ranking"),
+    ("GET", "/api/world"),
+    ("POST", "/api/world/light"),
+    ("POST", "/api/world/next-round"),
+    ("POST", "/api/review/complete"),
     ("POST", "/api/review/grade"),
     ("POST", "/api/progress/event"),
     ("POST", "/api/notes/word"),

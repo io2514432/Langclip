@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.14.67" />
+<link rel="stylesheet" href="/style.css?v=8.15.0" />
 </head>
-<body>
+<body class="tab-home">
   <!-- ================= 스플래시 (첫 접속 1회) ================= -->
   <div class="splash" id="splash" role="status" aria-label="Langclip">
     <div class="splash-in">
@@ -117,6 +117,8 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.1"/><circle cx="8" cy="17" r="2.1"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4.8h11.4l-1.8 4 1.8 4H6"/></symbol>
   <symbol id="i-rank" viewBox="0 0 24 24"><path d="M3 18.5L2 7.5l5.5 4.5L12 5.5l4.5 6.5L22 7.5l-1 11z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5S9.4 5.9 12 3.5z" fill="none" stroke="currentColor"/></symbol>
+  <symbol id="i-fstar" viewBox="0 0 24 24"><path style="fill:currentColor;stroke:none" d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17.1 6.4 20l1.1-6.2L2.9 9.4l6.3-.9z"/></symbol>
 </svg>
 
 <div class="stage">
@@ -126,6 +128,7 @@
     <header class="appbar">
       <div class="brand"><svg class="mark"><use href="#i-mark"/></svg><span class="wm">Langclip</span></div>
       <div class="streak" id="head-streak"><svg class="ic"><use href="#i-flame"/></svg><span id="head-streak-n">0일</span></div>
+      <button type="button" class="head-gear" id="btn-head-settings" aria-label="설정"><svg class="ic"><use href="#i-gear"/></svg></button>
     </header>
 
     <main class="screens">
@@ -452,9 +455,39 @@
       </section>
 
       <!-- ================= RANKING ================= -->
+      <section class="screen" id="s-map">
+        <div class="map-wrap" id="map-wrap">
+          <svg id="map" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="f-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.4" />
+              </filter>
+            </defs>
+            <g id="vp">
+              <g id="g-glow" filter="url(#f-glow)"></g>
+              <g id="g-land"></g>
+              <g id="g-fx"></g>
+            </g>
+          </svg>
+        </div>
+
+        <div class="map-top">
+          <button type="button" class="mt-prog" id="btn-prog"><span>밝힌 나라</span><b id="m-prog">0 / 175</b></button>
+          <span class="mt-round" id="m-round">1회차</span>
+          <span class="mt-star"><svg class="ic"><use href="#i-fstar"/></svg><b id="m-star">0</b></span>
+        </div>
+        <div class="map-badges" id="map-badges"></div>
+
+        <div class="zoom">
+          <button type="button" id="z-in" aria-label="확대">+</button>
+          <button type="button" id="z-out" aria-label="축소">&minus;</button>
+          <button type="button" id="z-fit" class="z-fit" aria-label="전체">전체</button>
+        </div>
+      </section>
+
       <section class="screen" id="s-rank">
         <div class="rk-tabs" role="tablist">
-          <button type="button" class="rk-tab is-on" data-rk="medals" role="tab">메달</button>
+          <button type="button" class="rk-tab is-on" data-rk="stars" role="tab">누적 획득 별</button>
           <button type="button" class="rk-tab" data-rk="streak" role="tab">연속 학습</button>
         </div>
         <div class="scroll rk-scroll" id="rk-scroll">
@@ -465,6 +498,10 @@
       </section>
 
       <section class="screen" id="s-settings">
+        <div class="set-head">
+          <button type="button" class="vf-back" id="btn-set-back" aria-label="뒤로"><svg class="ic"><use href="#i-left"/></svg></button>
+          <b>설정</b>
+        </div>
         <div class="scroll">
           <div id="set-account"></div>
           <div class="sec-title" style="margin-top:14px">학습 언어</div>
@@ -480,9 +517,9 @@
     <nav class="tabbar">
       <button class="tab is-on" data-tab="s-home"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
       <button class="tab" data-tab="s-list"><svg class="ic"><use href="#i-list"/></svg><span>학습</span></button>
+      <button class="tab" data-tab="s-map"><svg class="ic"><use href="#i-globe"/></svg><span>지도</span></button>
       <button class="tab" data-tab="s-notes"><svg class="ic"><use href="#i-star"/></svg><span>단어장</span></button>
       <button class="tab" data-tab="s-rank"><svg class="ic"><use href="#i-rank"/></svg><span>랭킹</span></button>
-      <button class="tab" data-tab="s-settings"><svg class="ic"><use href="#i-gear"/></svg><span>설정</span></button>
       <button class="tab" id="tab-add"><svg class="ic"><use href="#i-plus"/></svg><span>추가</span></button>
     </nav>
 
@@ -600,25 +637,25 @@
               </div>
               <div class="om-t-list">
                 <div class="om-t-row">
-                  <svg class="om-med bronze" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <svg class="om-med bronze" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fstar"/></svg>
                   <div class="om-t-tx"><b>초급 테스트</b><em>단어 블록 배열</em></div>
-                  <span class="om-t-time">5분</span>
+                  <span class="om-t-time">1개</span>
                 </div>
                 <div class="om-t-row">
-                  <svg class="om-med silver" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <svg class="om-med silver" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fstar"/></svg>
                   <div class="om-t-tx"><b>중급 테스트</b><em>핵심 단어 빈칸 입력</em></div>
-                  <span class="om-t-time">10분</span>
+                  <span class="om-t-time">3개</span>
                 </div>
                 <div class="om-t-row">
-                  <svg class="om-med gold" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medal"/></svg>
+                  <svg class="om-med gold" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fstar"/></svg>
                   <div class="om-t-tx"><b>고급 테스트</b><em>문장 전체 백지 작문</em></div>
-                  <span class="om-t-time">15분</span>
+                  <span class="om-t-time">5개</span>
                 </div>
               </div>
             </div>
           </div>
-          <h2 class="ob-t">세 단계 테스트로<br />메달을 모아요</h2>
-          <p class="ob-d">제한시간 안에 80점을 넘기면<br />난이도에 맞는 메달을 받아요</p>
+          <h2 class="ob-t">세 단계 테스트로<br />별을 모아요</h2>
+          <p class="ob-d">모은 별로 어두운 세계지도에<br />대륙의 빛을 밝혀 보세요</p>
         </section>
 
         <section class="ob-step" data-step="4">
@@ -648,22 +685,22 @@
                 </div>
               </div>
               <div class="om-rk-box">
-                <div class="om-rk-head"><b>실시간 랭킹</b><span>메달 / 연속 학습</span></div>
+                <div class="om-rk-head"><b>실시간 랭킹</b><span>누적 별 / 연속 학습</span></div>
                 <div class="om-rk-row">
                   <span class="om-rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M3.5 19.5L2 6.5l6.8 5.2L14 4l5.2 7.7L26 6.5l-1.5 13z" fill="#F5B301" stroke="#F5B301" stroke-width="1.5" stroke-linejoin="round"/><text x="14" y="16.8" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">1</text></svg></span>
                   <span class="om-rk-id">grace_kim</span>
-                  <span class="om-rk-val">14개</span>
+                  <span class="om-rk-val">142개</span>
                 </div>
                 <div class="om-rk-row me">
                   <span class="om-rk-badge"><svg class="rk-crown" viewBox="0 0 28 22" aria-hidden="true"><path d="M3.5 19.5L2 6.5l6.8 5.2L14 4l5.2 7.7L26 6.5l-1.5 13z" fill="#94A3B8" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round"/><text x="14" y="16.8" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">2</text></svg></span>
                   <span class="om-rk-id">나의 순위</span>
-                  <span class="om-rk-val">12개</span>
+                  <span class="om-rk-val">98개</span>
                 </div>
               </div>
             </div>
           </div>
           <h2 class="ob-t">일일 학습 목표를<br />달성해요</h2>
-          <p class="ob-d">연속 학습 기록과 메달로<br />랭킹에 도전해 보세요</p>
+          <p class="ob-d">연속 학습과 누적 별로<br />랭킹에 도전해 보세요</p>
         </section>
 
         <section class="ob-step is-pick" data-step="5">
@@ -853,12 +890,12 @@
       </div>
     </div>
 
-    <!-- ===== 메달 획득 축하 ===== -->
+    <!-- ===== 별 획득 축하 ===== -->
     <div class="tcele" id="tcele" hidden>
       <div class="tcele-bg" id="tcele-bg"></div>
       <div class="tcele-box" id="tcele-box" role="dialog" aria-modal="true">
         <div class="tcele-med" id="tcele-med"></div>
-        <div class="tcele-t" id="tcele-t">동메달 획득!</div>
+        <div class="tcele-t" id="tcele-t">별 1개 획득!</div>
         <button type="button" class="tcele-cta" id="tcele-cta">확인</button>
       </div>
     </div>
@@ -1014,16 +1051,56 @@
       </div>
     </div>
 
+    <div class="sheet-wrap" id="sh-country" hidden>
+      <div class="sheet-bg" id="cs-bg"></div>
+      <div class="sheet">
+        <div class="sheet-grip"></div>
+        <div class="cs-head">
+          <span class="cs-dot" id="cs-dot"></span>
+          <div><h3 id="cs-ko">대한민국</h3><p id="cs-en">South Korea</p></div>
+        </div>
+        <dl class="cs-rows">
+          <div><dt>대륙</dt><dd id="cs-cont">아시아</dd></div>
+          <div><dt>인구</dt><dd id="cs-pop">5,171만 명</dd></div>
+          <div><dt>필요한 별</dt><dd id="cs-cost">4개</dd></div>
+        </dl>
+        <div class="cs-bar" id="cs-barwrap"><div class="cs-bar-t"><span>채운 별</span><b id="cs-barn">0 / 4</b></div><div class="cs-track"><i id="cs-bar"></i></div></div>
+        <p class="cs-done" id="cs-done" hidden>빛이 밝혀진 나라예요</p>
+        <div class="cs-btns" id="cs-btns"></div>
+      </div>
+    </div>
+
+    <div class="sheet-wrap" id="sh-list" hidden>
+      <div class="sheet-bg" id="ls-bg"></div>
+      <div class="sheet map-ls-sheet">
+        <div class="sheet-grip"></div>
+        <h3 class="sh-title">나라 찾기</h3>
+        <input class="sh-search" id="ls-q" type="search" placeholder="나라 이름 검색" autocomplete="off" />
+        <div class="ls-body" id="ls-body"></div>
+      </div>
+    </div>
+
+    <div class="tpop" id="map-pop" hidden>
+      <div class="tpop-bg" id="mpop-bg"></div>
+      <div class="tpop-box" role="dialog" aria-modal="true">
+        <div class="mpop-ic" id="mpop-ic"></div>
+        <div class="mpop-t" id="mpop-t"></div>
+        <div class="tpop-msg mpop-s" id="mpop-s"></div>
+        <div class="tpop-acts" id="mpop-btns"></div>
+      </div>
+    </div>
+
     <div class="toast" id="toast" hidden></div>
   </div>
 </div>
 
-<script src="/util.js?v=8.14.67"></script>
-<script src="/player.js?v=8.14.67"></script>
-<script src="/light.js?v=8.14.67"></script>
-<script src="/copycat.js?v=8.14.67"></script>
-<script src="/scoring.js?v=8.14.67"></script>
-<script src="/app.js?v=8.14.67"></script>
-<script src="/sync.js?v=8.14.67"></script>
+<script src="/util.js?v=8.15.0"></script>
+<script src="/player.js?v=8.15.0"></script>
+<script src="/light.js?v=8.15.0"></script>
+<script src="/copycat.js?v=8.15.0"></script>
+<script src="/scoring.js?v=8.15.0"></script>
+<script src="/world.js?v=8.15.0"></script>
+<script src="/app.js?v=8.15.0"></script>
+<script src="/sync.js?v=8.15.0"></script>
 </body>
 </html>

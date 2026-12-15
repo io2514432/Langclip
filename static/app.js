@@ -197,7 +197,7 @@ function renderSettings() {
 }
 const medalHTML = (on) => {
   const set = new Set(on || []);
-  return `<span class="m-med">${MEDALS.map((k) => `<svg class="med ${k}${set.has(k) ? " on" : ""}"><use href="#i-medal"/></svg>`).join("")}</span>`;
+  return `<span class="m-med">${MEDALS.map((k) => `<svg class="med ${k}${set.has(k) ? " on" : ""}"><use href="#i-fstar"/></svg>`).join("")}</span>`;
 };
 
 function collapseVideoRows() {
@@ -225,6 +225,8 @@ function maybeShowVocabGuide() {
 
 function show(id) {
   document.body.classList.toggle("tab-home", id === "s-home");
+  document.body.classList.toggle("tab-map", id === "s-map");
+  document.body.classList.toggle("tab-settings", id === "s-settings");
   if (id !== "s-verify") document.body.classList.remove("vf-focus");
   if (id !== "s-list") collapseVideoRows();
   document.body.classList.toggle("res-focus", id === "s-result");
@@ -232,11 +234,13 @@ function show(id) {
   if (id === "s-script") setTimeout(loadScripts, 0);
   if (id === "s-notes") { setTimeout(refreshReview, 0); setTimeout(maybeShowVocabGuide, 120); }
   if (id === "s-rank") setTimeout(loadRanking, 0);
+  if (id === "s-settings") setTimeout(renderSettings, 0);
   if (id === "s-home") setTimeout(checkCelebrate, 260);
   if (id !== "s-play") closeWord();
   if (id === "s-play") stopAudioBar();
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
   if (id === "s-list") requestAnimationFrame(fitVideoTitles);
+  if (id === "s-map" && window.LCWorld) window.LCWorld.onShow();
   $$(".tab").forEach((t) => t.classList.toggle("is-on", t.dataset.tab === id));
   const sc = $("#" + id + " .scroll");
   if (sc) sc.scrollTop = 0;
@@ -868,6 +872,11 @@ async function akGrade(g) {
 function akFinish() {
   const box = $("#ak-card");
   if (!box) return;
+  if (AK.good > 0) {
+    jsonPost("/api/review/complete", {})
+      .then((r) => { if (r && r.stars_earned > 0 && window.LCWorld) window.LCWorld.load(); })
+      .catch(() => {});
+  }
   $("#ak-flip").hidden = true;
   $("#ak-grades").hidden = true;
   $("#ak-i").textContent = "완료";
@@ -1237,6 +1246,7 @@ function applyStage(r) {
   const k = S.videos.findIndex((x) => x.id === S.cur.id);
   if (k >= 0) { S.videos[k].stage = r; S.videos[k].stage1 = !!r.stage1; }
   paintGoals();
+  if (r.stars_earned > 0 && window.LCWorld) window.LCWorld.load();
   if (r.stage1 && !was) {
     loadHome().catch(() => {});
     renderVideos();
@@ -2460,10 +2470,12 @@ function bind() {
   if (obCta) obCta.onclick = obNext;
   const obSkipBtn = $("#ob-skip");
   if (obSkipBtn) obSkipBtn.onclick = obSkip;
-  const setTab = document.querySelector('.tab[data-tab="s-settings"]');
-  if (setTab) setTab.addEventListener("click", () => setTimeout(renderSettings, 0));
+  const bHeadSet = $("#btn-head-settings");
+  if (bHeadSet) bHeadSet.onclick = () => show("s-settings");
+  const bSetBack = $("#btn-set-back");
+  if (bSetBack) bSetBack.onclick = () => show("s-home");
   $$(".rk-tab").forEach((el) => {
-    el.onclick = () => { RK.tab = el.dataset.rk || "medals"; renderRanking(); };
+    el.onclick = () => { RK.tab = el.dataset.rk || "stars"; renderRanking(); };
   });
   $("#sy-url").addEventListener("input", () => onUrlInput(fetchTitle, "#sy-url"));
   $("#sy-url").addEventListener("blur", fetchTitle);
@@ -2711,35 +2723,39 @@ function bind() {
       const ob = $("#ob");
       if (ob && !ob.hidden && OB.tour) { e.preventDefault(); obClose(); return; }
     }
-    if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if ((e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "ArrowDown") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (inField) return;
-      const ob = $("#ob");
-      if (ob && !ob.hidden) {
-        e.preventDefault();
-        const nextIdx = e.key === "ArrowRight" ? OB.i + 1 : OB.i - 1;
-        if (nextIdx >= 0 && nextIdx < OB.n) obGo(nextIdx);
+      if ($("#s-map") && $("#s-map").classList.contains("is-active")) {
+        if (window.LCWorld && window.LCWorld.handleArrow(e.key)) e.preventDefault();
         return;
       }
-      if ($("#s-play").classList.contains("is-active")) {
-        e.preventDefault();
-        step(e.key === "ArrowRight" ? 1 : -1);
-        return;
-      }
-      if (!hasOpenOverlay()) {
-        const act = document.querySelector(".screen.is-active");
-        const curIdx = act ? MAIN_TABS.indexOf(act.id) : -1;
-        if (curIdx >= 0) {
-          const nextIdx = e.key === "ArrowRight" ? curIdx + 1 : curIdx - 1;
-          if (nextIdx >= 0 && nextIdx < MAIN_TABS.length) {
-            e.preventDefault();
-            switchMainTab(MAIN_TABS[nextIdx], e.key === "ArrowLeft");
-          }
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const ob = $("#ob");
+        if (ob && !ob.hidden) {
+          e.preventDefault();
+          const nextIdx = e.key === "ArrowRight" ? OB.i + 1 : OB.i - 1;
+          if (nextIdx >= 0 && nextIdx < OB.n) obGo(nextIdx);
           return;
         }
+        if ($("#s-play").classList.contains("is-active")) {
+          e.preventDefault();
+          step(e.key === "ArrowRight" ? 1 : -1);
+          return;
+        }
+        if (!hasOpenOverlay()) {
+          const act = document.querySelector(".screen.is-active");
+          const curIdx = act ? MAIN_TABS.indexOf(act.id) : -1;
+          if (curIdx >= 0) {
+            const nextIdx = e.key === "ArrowRight" ? curIdx + 1 : curIdx - 1;
+            if (nextIdx >= 0 && nextIdx < MAIN_TABS.length) {
+              e.preventDefault();
+              switchMainTab(MAIN_TABS[nextIdx], e.key === "ArrowLeft");
+            }
+            return;
+          }
+        }
+        return;
       }
-    }
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (inField) return;
       if ($("#s-play").classList.contains("is-active") && SH.phase === "idle" && !hasOpenOverlay()) {
         e.preventDefault();
         if (typeof swipeVideo === "function") swipeVideo(e.key === "ArrowDown" ? 1 : -1);
@@ -2775,7 +2791,7 @@ function cyclePlayRate() {
 }
 
 /* ================= 랭킹 ================= */
-const RK = { tab: "medals", data: null };
+const RK = { tab: "stars", data: null };
 
 function rkBadgeHtml(rank) {
   if (rank >= 1 && rank <= 3) {
@@ -2791,7 +2807,7 @@ function renderRanking() {
   const list = document.getElementById("rk-list");
   const upd = document.getElementById("rk-updated");
   const bar = document.getElementById("rk-me-bar");
-  const rows = (RK.tab === "streak" ? data.streak : data.medals) || [];
+  const rows = (RK.tab === "streak" ? data.streak : (data.stars || data.medals)) || [];
   const unit = RK.tab === "streak" ? "일" : "개";
 
   if (list) {
@@ -2799,9 +2815,7 @@ function renderRanking() {
       ? rows.map((r) => `<div class="rk-row${r.me ? " me" : ""}">${rkBadgeHtml(r.rank)}<span class="rk-id">${esc(r.id)}</span><span class="rk-val">${r.value}${unit}</span></div>`).join("")
       : `<div class="rk-empty">아직 등록된 계정이 없습니다</div>`;
   }
-  if (upd) {
-    upd.textContent = RK.tab === "medals" ? "메달은 영상당 최대 1개만 집계됩니다." : "";
-  }
+  if (upd) upd.textContent = "";
   if (bar) {
     const mine = data.me && data.me[RK.tab];
     if (mine) {
@@ -2827,12 +2841,14 @@ async function loadRanking() {
   }
 }
 
-const MAIN_TABS = ["s-home", "s-list", "s-notes", "s-rank", "s-settings"];
+const MAIN_TABS = ["s-home", "s-list", "s-map", "s-notes", "s-rank"];
 function hasOpenOverlay() {
   const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"),
     tp = document.getElementById("test-pop"), vg = document.getElementById("vocab-guide");
   return (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)
-    || (tp && !tp.hidden) || (vg && !vg.hidden) || !!document.querySelector(".sheet-wrap:not([hidden])");
+    || (tp && !tp.hidden) || (vg && !vg.hidden)
+    || (window.LCWorld && window.LCWorld.hasOverlay())
+    || !!document.querySelector(".sheet-wrap:not([hidden])");
 }
 function switchMainTab(id, back) {
   const next = $("#" + id);
@@ -2871,7 +2887,7 @@ function bindMainTabSwipe() {
     const act = document.querySelector(".screen.is-active");
     if (!act) { st = null; return; }
     const idx = MAIN_TABS.indexOf(act.id);
-    if (idx < 0) { st = null; return; }
+    if (idx < 0 || act.id === "s-map") { st = null; return; }
     if (hasOpenOverlay()) { st = null; return; }
     const t = e.target;
     if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) { st = null; return; }
@@ -3650,6 +3666,7 @@ async function tqResult() {
   $("#vf-body").scrollTop = 0;
 
   // 서버 기록 (초급·중급·고급 모두 암송 판정에 반영)
+  let starsEarned = 0;
   try {
     const r = await jsonPost(`/api/videos/${S.cur.id}/test/grade`, {
       mode: TQ.mode, score: pct, ok: okN,
@@ -3660,27 +3677,29 @@ async function tqResult() {
         S.cur.verify = r.record || S.cur.verify;
         S.cur.medals = r.medals || S.cur.medals;
       }
+      starsEarned = Number(r.stars_earned || 0);
       loadVideos().catch(() => {});
       loadHome().catch(() => {});
+      if (starsEarned > 0 && window.LCWorld) window.LCWorld.load();
     }
   } catch (e) {}
 
-  if (pass) setTimeout(() => tqCelebrate(TQ.mode), 320);
+  if (pass) setTimeout(() => tqCelebrate(TQ.mode, starsEarned), 320);
 }
 
-const MEDAL_POP = {
-  beginner: { cls: "bronze", title: "동메달 획득!" },
-  inter: { cls: "silver", title: "은메달 획득!" },
-  recall: { cls: "gold", title: "금메달 획득!" },
+const STAR_POP = {
+  beginner: { cls: "bronze", stars: 1 },
+  inter: { cls: "silver", stars: 3 },
+  recall: { cls: "gold", stars: 5 },
 };
 
-function tqCelebrate(mode) {
+function tqCelebrate(mode, starsEarned = 0) {
   const box = $("#tcele");
   if (!box || !S.cur) return;
-  const m = MEDAL_POP[mode] || MEDAL_POP[TQ.mode] || MEDAL_POP.beginner;
+  const m = STAR_POP[mode] || STAR_POP[TQ.mode] || STAR_POP.beginner;
   const med = document.getElementById("tcele-med");
-  if (med) med.innerHTML = `<svg class="tcele-med-ic ${m.cls}" aria-hidden="true"><use href="#i-medal"/></svg>`;
-  $("#tcele-t").textContent = m.title;
+  if (med) med.innerHTML = `<svg class="tcele-med-ic ${m.cls}" aria-hidden="true"><use href="#i-fstar"/></svg>`;
+  $("#tcele-t").textContent = starsEarned > 0 ? `별 ${starsEarned}개 획득!` : "테스트 통과!";
   box.hidden = false;
   const close = () => { box.hidden = true; };
   $("#tcele-cta").onclick = close;
@@ -3767,6 +3786,7 @@ async function enterAppAfterAuth() {
   await waitFocusImage(500);
   refreshReview();
   renderSettings();
+  if (window.LCWorld) window.LCWorld.load();
   window.__lcReady = true;
   maybeShowOnboarding();
 }
@@ -3838,6 +3858,7 @@ async function logoutAccount() {
       $("#tab-add").hidden = true;
     }
     bind();
+    document.body.classList.toggle("tab-home", !!($("#s-home") && $("#s-home").classList.contains("is-active")));
     const authForm = $("#auth-form");
     if (authForm) authForm.onsubmit = submitAuthLogin;
     const authCancel = $("#auth-cancel");
@@ -4149,6 +4170,7 @@ stopAudioBar = function () {
       }
       return true;
     }
+    if (window.LCWorld && window.LCWorld.closeOverlay()) return true;
     const sheet = document.querySelector(".sheet-wrap:not([hidden])");
     if (sheet) { sheet.hidden = true; return true; }
     if (typeof SH !== "undefined" && SH.phase && SH.phase !== "idle") {
