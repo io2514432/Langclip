@@ -1419,3 +1419,45 @@ def world_next_round() -> dict:
     w["cont"] = {}
     _world_save(w)
     return {"ok": True, "badge": badge, "state": world_state()}
+
+
+def world_dev(action: str) -> dict:
+    """관리자(마스터) 테스트 모드: 별/배지 추가, 거의 완성, 초기화."""
+    act = str(action or "").strip().lower()
+    cat = _world_catalog()
+    w = _world_load()
+    rnd = int(w.get("round") or 1)
+    focus = ""
+    if act == "stars10":
+        _earn_once(w, f"dev:10:{time.time_ns()}", 10)
+    elif act == "stars100":
+        _earn_once(w, f"dev:100:{time.time_ns()}", 100)
+    elif act == "badge":
+        w["badges"].append({"r": len(w["badges"]) + 1, "d": _nowdt().strftime("%Y.%m.%d")})
+    elif act == "almost":
+        target = "KOR" if "KOR" in cat["by_id"] else str(cat["countries"][0]["id"])
+        today_s = _today().isoformat()
+        w["lit"] = {}
+        w["inv"] = {}
+        w["cont"] = {}
+        for c in cat["countries"]:
+            cid = c["id"]
+            if cid == target:
+                continue
+            w["lit"][cid] = today_s
+            w["inv"][cid] = int(c["cost"]) * rnd
+        for ct in CONTINENT_IDS:
+            cl = cat["by_cont"].get(ct) or []
+            if cl and all(x["id"] in w["lit"] for x in cl):
+                w["cont"][ct] = True
+        need = int(cat["by_id"][target]["cost"]) * rnd - _world_balance(w)
+        if need > 0:
+            _earn_once(w, f"dev:almost:{time.time_ns()}", need)
+        focus = target
+    elif act == "reset":
+        w = {"round": 1, "ledger": [], "spent": 0, "inv": {}, "lit": {},
+             "cont": {}, "badges": [], "migrated": True}
+    else:
+        raise ValueError("지원하지 않는 테스트 작업입니다")
+    _world_save(w)
+    return {"ok": True, "action": act, "focus": focus, "state": world_state()}

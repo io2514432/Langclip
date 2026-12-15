@@ -2702,6 +2702,8 @@ function bind() {
       if (ce && !ce.hidden) { e.preventDefault(); $("#cele-cta").click(); return; }
       const vg = $("#vocab-guide");
       if (vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
+      const mg = $("#map-guide");
+      if (mg && !mg.hidden) { e.preventDefault(); if (window.LCWorld) window.LCWorld.closeGuide(); return; }
       const ob = $("#ob");
       if (ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
       const ag = $("#auth-gate");
@@ -2720,6 +2722,8 @@ function bind() {
     if (e.key === "Escape") {
       const vg = $("#vocab-guide");
       if (vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
+      const mg = $("#map-guide");
+      if (mg && !mg.hidden) { e.preventDefault(); if (window.LCWorld) window.LCWorld.closeGuide(); return; }
       const ob = $("#ob");
       if (ob && !ob.hidden && OB.tour) { e.preventDefault(); obClose(); return; }
     }

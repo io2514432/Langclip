@@ -1400,6 +1400,15 @@ def post_world_next_round():
     except ValueError as e:
         raise HTTPException(400, str(e))
 
+
+@app.post("/api/world/dev")
+def post_world_dev(payload: dict, request: Request):
+    require_admin(request)
+    try:
+        return prog.world_dev(str(payload.get("action") or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
 # ---- 유튜브 메타(제목 자동 채우기)
 _YT_META: dict[str, dict] = {}
 

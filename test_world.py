@@ -144,10 +144,21 @@ def main_test() -> None:
     r2_kor = c.post("/api/world/light", json={"code": "KOR"})
     assert r2_kor.status_code == 200 and r2_kor.json()["spent_now"] == 8
 
-    # 8. PUBLIC_ALLOW 확인
+    # 8. 관리자 마스터 테스트 모드 검증
+    dv1 = c.post("/api/world/dev", json={"action": "stars10"})
+    assert dv1.status_code == 200 and dv1.json()["state"]["balance"] >= 10
+    dv2 = c.post("/api/world/dev", json={"action": "badge"})
+    assert dv2.status_code == 200 and len(dv2.json()["state"]["badges"]) == 2
+    dv3 = c.post("/api/world/dev", json={"action": "almost"})
+    assert dv3.status_code == 200 and dv3.json()["focus"] == "KOR" and dv3.json()["state"]["lit_count"] == 174
+    dv4 = c.post("/api/world/dev", json={"action": "reset"})
+    assert dv4.status_code == 200 and dv4.json()["state"]["round"] == 1 and dv4.json()["state"]["earned"] == 0
+
+    # 9. PUBLIC_ALLOW 확인
     for route in (("GET", "/api/world"), ("POST", "/api/world/light"),
                   ("POST", "/api/world/next-round"), ("POST", "/api/review/complete")):
         assert route in main.PUBLIC_ALLOW, route
+    assert ("POST", "/api/world/dev") not in main.PUBLIC_ALLOW
 
     print("ALL WORLD TESTS PASSED")
 

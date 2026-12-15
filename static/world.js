@@ -32,6 +32,11 @@
   const LAND = "#1E293B";
   const TOP_H = 56;
   const SHEET_H = 380;
+  const MAP_GUIDE_KEY = "lc_map_guide_v1";
+  const acctPrefix = () => {
+    const s = App() && App().S;
+    return s && s.account && s.account.uid ? s.account.uid + ":" : "";
+  };
 
   let MAP = null;
   let BY_ID = {};
@@ -77,11 +82,16 @@
     return `${p.toLocaleString()}명`;
   }
 
-  function badgeSVG(label, size = 26) {
-    return `<svg viewBox="0 0 28 28" width="${size}" height="${size}" aria-hidden="true">`
-      + `<circle cx="14" cy="14" r="12" fill="#F5B301"/>`
-      + `<circle cx="14" cy="14" r="9.4" fill="none" stroke="#FFFBEB" stroke-opacity=".55" stroke-width="1"/>`
-      + `<text x="14" y="18.2" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="850">${esc(label)}</text>`
+  function badgeSVG(label, w = 30) {
+    const h = Math.round(w * 44 / 36);
+    return `<svg viewBox="0 0 36 44" width="${w}" height="${h}" aria-hidden="true">`
+      + `<path d="M11 25L7 42l6.5-3.4L18 42V26z" fill="#D97706"/>`
+      + `<path d="M25 25l4 17-6.5-3.4L18 42V26z" fill="#B45309"/>`
+      + `<rect x="6.5" y="4.5" width="23" height="23" rx="5.5" fill="#F5B301"/>`
+      + `<rect x="6.5" y="4.5" width="23" height="23" rx="5.5" transform="rotate(45 18 16)" fill="#F5B301"/>`
+      + `<circle cx="18" cy="16" r="10.4" fill="#FBBF24"/>`
+      + `<circle cx="18" cy="16" r="8.6" fill="none" stroke="#FFFBEB" stroke-opacity=".65" stroke-width="1"/>`
+      + `<text x="18" y="20.4" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="850">${esc(label)}</text>`
       + `</svg>`;
   }
 
@@ -221,7 +231,7 @@
     if (!box) return;
     const list = ST.badges || [];
     box.innerHTML = list.map((b, i) =>
-      `<button type="button" class="mbadge" data-bi="${i}" aria-label="${b.r}번째 완성">${badgeSVG(b.r, 26)}</button>`
+      `<button type="button" class="mbadge" data-bi="${i}" aria-label="${b.r}번째 완성">${badgeSVG(b.r, 30)}</button>`
     ).join("");
   }
 
@@ -240,9 +250,13 @@
         ms.animate([{ transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 360, easing: "ease-out" });
       }
     }
+    const devBtn = $("#btn-map-dev");
+    if (devBtn) devBtn.hidden = !(App() && App().S && App().S.admin);
     renderBadges();
     let nb = $("#btn-next");
     const done = total > 0 && cnt >= total;
+    const helpBtn = $("#btn-map-help");
+    if (helpBtn) helpBtn.hidden = done;
     const scr = $("#s-map");
     if (done && !nb && scr) {
       nb = document.createElement("button");
@@ -445,14 +459,34 @@
     const P = new Map();
     let G = null;
     let lastTap = { t: 0, x: 0, y: 0 };
+    let lastDragAt = 0;
+    let lastOpenAt = 0;
+
+    const idAt = (x, y) => {
+      const hit = document.elementFromPoint(x, y);
+      const p = hit && hit.closest ? hit.closest("[data-id]") : null;
+      return p ? (p.getAttribute("data-id") || "") : "";
+    };
+    const hitIdNear = (x, y) => {
+      for (const [dx, dy] of [[0, 0], [-6, 0], [6, 0], [0, -6], [0, 6]]) {
+        const id = idAt(x + dx, y + dy);
+        if (id && BY_ID[id]) return id;
+      }
+      return "";
+    };
 
     svg.addEventListener("pointerdown", (e) => {
       if (!MAP) return;
-      svg.setPointerCapture(e.pointerId);
       P.set(e.pointerId, { x: e.clientX, y: e.clientY });
       cancelAnimationFrame(flyRaf);
       if (P.size === 1) {
-        G = { mode: "pan", x: e.clientX, y: e.clientY, tx: V.tx, ty: V.ty, moved: false, pinched: false };
+        G = {
+          mode: "pan", x: e.clientX, y: e.clientY, tx: V.tx, ty: V.ty,
+          moved: false, pinched: false, captured: false,
+          downId: (e.target && e.target.closest && e.target.closest("[data-id]"))
+            ? (e.target.closest("[data-id]").getAttribute("data-id") || "")
+            : hitIdNear(e.clientX, e.clientY),
+        };
       } else if (P.size === 2) {
         const [a, b] = [...P.values()];
         G = G || {};
@@ -469,8 +503,18 @@
       P.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (G.mode === "pan" && P.size === 1) {
         const dx = e.clientX - G.x, dy = e.clientY - G.y;
-        if (!G.moved && Math.hypot(dx, dy) > 8) { G.moved = true; svg.classList.add("dragging"); }
-        if (G.moved) { V.tx = G.tx + dx; V.ty = G.ty + dy; clampView(); apply(); }
+        if (!G.moved && Math.hypot(dx, dy) > 14) {
+          G.moved = true;
+          svg.classList.add("dragging");
+          if (!G.captured) {
+            G.captured = true;
+            try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        }
+        if (G.moved) {
+          lastDragAt = Date.now();
+          V.tx = G.tx + dx; V.ty = G.ty + dy; clampView(); apply();
+        }
       } else if (G.mode === "pinch" && P.size >= 2) {
         const [a, b] = [...P.values()];
         const r = svg.getBoundingClientRect();
@@ -478,6 +522,7 @@
         const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
         const k = Math.min(maxK(), Math.max(minK(), G.k * (d / G.d)));
         const px = (G.mx - G.tx) / G.k, py = (G.my - G.ty) / G.k;
+        lastDragAt = Date.now();
         V.k = k; V.tx = mx - px * k; V.ty = my - py * k;
         clampView(); apply();
       }
@@ -490,12 +535,14 @@
       if (!G) return;
       if (P.size === 1 && G.mode === "pinch") {
         const [a] = [...P.values()];
-        G = { mode: "pan", x: a.x, y: a.y, tx: V.tx, ty: V.ty, moved: true, pinched: true };
+        G = { mode: "pan", x: a.x, y: a.y, tx: V.tx, ty: V.ty, moved: true, pinched: true, downId: "" };
         return;
       }
       if (P.size === 0) {
         const g = G; G = null;
-        if (e.type === "pointerup" && !g.moved && !g.pinched) onTap(e.clientX, e.clientY);
+        if (e.type === "pointerup" && !g.moved && !g.pinched) {
+          onTap(e.clientX, e.clientY, g.downId);
+        }
       }
     };
     svg.addEventListener("pointerup", endPointer);
@@ -506,10 +553,27 @@
       zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, false);
     }, { passive: false });
 
-    function onTap(x, y) {
-      const hit = document.elementFromPoint(x, y);
-      const id = hit && hit.getAttribute && hit.getAttribute("data-id");
-      if (id && BY_ID[id]) { openCountry(BY_ID[id]); lastTap.t = 0; return; }
+    const gLand = $("#g-land");
+    if (gLand) {
+      gLand.addEventListener("click", (e) => {
+        if (Date.now() - lastDragAt < 360 || Date.now() - lastOpenAt < 360) return;
+        const p = e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+        const id = p ? (p.getAttribute("data-id") || "") : "";
+        if (id && BY_ID[id]) {
+          lastOpenAt = Date.now();
+          openCountry(BY_ID[id]);
+        }
+      });
+    }
+
+    function onTap(x, y, downId) {
+      const id = (downId && BY_ID[downId]) ? downId : hitIdNear(x, y);
+      if (id && BY_ID[id]) {
+        lastOpenAt = Date.now();
+        lastTap.t = 0;
+        openCountry(BY_ID[id]);
+        return;
+      }
       const now = performance.now();
       const r = svg.getBoundingClientRect();
       if (now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
@@ -518,6 +582,56 @@
       } else {
         lastTap = { t: now, x, y };
       }
+    }
+  }
+
+  function openMapGuide() {
+    const elG = $("#map-guide");
+    if (elG) elG.hidden = false;
+  }
+
+  function closeMapGuide() {
+    const elG = $("#map-guide");
+    if (elG) elG.hidden = true;
+    try { localStorage.setItem(acctPrefix() + MAP_GUIDE_KEY, "1"); } catch (_) {}
+  }
+
+  function maybeShowMapGuide() {
+    if (hasOverlay()) return;
+    const scr = $("#s-map");
+    if (!scr || !scr.classList.contains("is-active")) return;
+    try {
+      if (localStorage.getItem(acctPrefix() + MAP_GUIDE_KEY) !== "1") openMapGuide();
+    } catch (_) {}
+  }
+
+  async function runDevAction(action) {
+    if (busy || !action) return;
+    busy = true;
+    try {
+      const r = await jsonPost("/api/world/dev", { action });
+      if (r && r.state) ST = r.state;
+      paint();
+      renderTop(action === "stars10" || action === "stars100");
+      renderCountry();
+      if (action === "stars10") toast("테스트용 별 10개 추가");
+      else if (action === "stars100") toast("테스트용 별 100개 추가");
+      else if (action === "badge") toast("완성 배지 1개 추가");
+      else if (action === "reset") {
+        $("#sh-map-dev").hidden = true;
+        closeCountry();
+        fitAll(true);
+        toast("지도를 초기화했습니다");
+      } else if (action === "almost" && r.focus && BY_ID[r.focus]) {
+        $("#sh-map-dev").hidden = true;
+        flyToCountry(BY_ID[r.focus]);
+        setTimeout(() => openCountry(BY_ID[r.focus], { pan: false }), 260);
+        toast(`${BY_ID[r.focus].ko}만 남았습니다`);
+      }
+    } catch (e) {
+      toast(e.message || "테스트 실행 실패", 2600);
+    } finally {
+      busy = false;
     }
   }
 
@@ -566,6 +680,23 @@
     }
     const mpopBg = $("#mpop-bg");
     if (mpopBg) mpopBg.onclick = () => { $("#map-pop").hidden = true; };
+
+    const bHelp = $("#btn-map-help");
+    if (bHelp) bHelp.onclick = openMapGuide;
+    const mgOk = $("#mg-ok");
+    if (mgOk) mgOk.onclick = closeMapGuide;
+    const mgBg = $("#mg-bg");
+    if (mgBg) mgBg.onclick = closeMapGuide;
+
+    const bDev = $("#btn-map-dev");
+    if (bDev) bDev.onclick = () => { $("#sh-map-dev").hidden = false; };
+    const mdvBg = $("#mdv-bg");
+    if (mdvBg) mdvBg.onclick = () => { $("#sh-map-dev").hidden = true; };
+    document.querySelectorAll("#sh-map-dev [data-mdev]").forEach((btn) => {
+      btn.onclick = () => runDevAction(btn.dataset.mdev);
+    });
+    const mReset = $("#mdev-reset");
+    if (mReset) mReset.onclick = () => runDevAction("reset");
 
     window.addEventListener("resize", () => {
       if (!MAP || !V.k) return;
@@ -619,16 +750,21 @@
         else { measure(); clampView(); apply(); }
       });
     });
+    setTimeout(maybeShowMapGuide, 160);
   }
 
   function hasOverlay() {
-    const mp = $("#map-pop"), sc = $("#sh-country"), sl = $("#sh-list");
-    return (mp && !mp.hidden) || (sc && !sc.hidden) || (sl && !sl.hidden);
+    const mp = $("#map-pop"), mg = $("#map-guide"), sc = $("#sh-country"), sl = $("#sh-list"), sd = $("#sh-map-dev");
+    return (mp && !mp.hidden) || (mg && !mg.hidden) || (sc && !sc.hidden) || (sl && !sl.hidden) || (sd && !sd.hidden);
   }
 
   function closeOverlay() {
     const mp = $("#map-pop");
     if (mp && !mp.hidden) { mp.hidden = true; return true; }
+    const mg = $("#map-guide");
+    if (mg && !mg.hidden) { closeMapGuide(); return true; }
+    const sd = $("#sh-map-dev");
+    if (sd && !sd.hidden) { sd.hidden = true; return true; }
     const sc = $("#sh-country");
     if (sc && !sc.hidden) { closeCountry(); return true; }
     const sl = $("#sh-list");
@@ -649,5 +785,5 @@
     return true;
   }
 
-  window.LCWorld = { load, onShow, hasOverlay, closeOverlay, handleArrow };
+  window.LCWorld = { load, onShow, hasOverlay, closeOverlay, closeGuide: closeMapGuide, handleArrow };
 })();
