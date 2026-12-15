@@ -1284,8 +1284,8 @@ body.vf-focus .screens{height:100%}
 .vrow-wrap .vc-body{align-items:flex-start}
 .vrow-wrap .vc-main{display:flex;flex-direction:column;min-height:54px}
 .vrow-wrap .nc-en{font-size:13px;font-weight:750;letter-spacing:-.02em;color:#0F172A;
-  line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-  overflow:hidden;min-height:2.9em;padding-right:20px}
+  line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;min-height:0;padding-right:20px}
 .vrow-wrap .nc-meta{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;
   margin-top:auto;padding-top:4px;font-size:11px;color:var(--mute)}
 .vrow-wrap .nc-meta .m-l{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto}
@@ -1307,7 +1307,7 @@ body.vf-focus .screens{height:100%}
 .vrow-wrap .vdel:hover,.vrow-wrap .vdel:active{color:#E2564F;background:#FEF2F2}
 .vrow-wrap .vc-body{padding:10px 12px 9px}
 .vrow-wrap .vc-pct{display:none!important}
-.vrow-wrap .nc-en{padding-right:16px;min-height:2.9em}
+.vrow-wrap .nc-en{padding-right:16px;min-height:0}
 .vrow-wrap .nc-meta{min-height:18px}
 .vrow-wrap .nc-meta .m-done{font-size:10.5px;font-weight:750;color:#1B9C63;white-space:nowrap}
 .vrow-wrap .v-audio{margin-left:auto;padding-right:0}
@@ -2757,8 +2757,16 @@ body{
 .focus-sub{margin:3px 0 0;font-size:12px;font-weight:550;color:#64748B;line-height:1.35;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .focus-sub[hidden]{display:none}
+.vrow-wrap .nc-en{min-height:0;line-height:1.32}
+.vrow-wrap .nc-meta{padding-top:3px;min-height:17px}
 .nc-sub{margin-top:2px;font-size:11.5px;font-weight:550;color:#64748B;line-height:1.35;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow-wrap .vc-main.has-sub .nc-en{font-size:12.5px;line-height:1.3;letter-spacing:-.025em}
+.vrow-wrap .vc-main.has-sub .nc-sub{margin-top:1px;font-size:11px;line-height:1.25}
+.vrow-wrap .vc-main.has-sub .nc-meta{padding-top:2px;min-height:16px}
+.vrow-wrap .vc-main.has-sub.is-2line .nc-en{font-size:11.5px;line-height:1.22;letter-spacing:-.03em}
+.vrow-wrap .vc-main.has-sub.is-2line .nc-sub{margin-top:1px;font-size:10px;line-height:1.2}
+.vrow-wrap .vc-main.has-sub.is-2line .nc-meta{padding-top:1px;min-height:15px}
 
 .list-bar{display:flex;align-items:center;justify-content:space-between;margin:12px 0 8px}
 .list-count{font-size:12.5px;font-weight:750;color:#64748B}

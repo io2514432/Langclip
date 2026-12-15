@@ -236,6 +236,7 @@ function show(id) {
   if (id !== "s-play") closeWord();
   if (id === "s-play") stopAudioBar();
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
+  if (id === "s-list") requestAnimationFrame(fitVideoTitles);
   $$(".tab").forEach((t) => t.classList.toggle("is-on", t.dataset.tab === id));
   const sc = $("#" + id + " .scroll");
   if (sc) sc.scrollTop = 0;
@@ -972,7 +973,7 @@ function renderVideos() {
         <div class="vc-thumb">
           <img src="https://i.ytimg.com/vi/${esc(v.yt)}/mqdefault.jpg" alt="" />
         </div>
-        <div class="vc-main">
+        <div class="vc-main${subTitle ? " has-sub" : ""}">
           <div class="nc-en">${esc(mainTitle)}</div>${subTitle}
           <div class="nc-meta">
             <span class="m-l">
@@ -1007,6 +1008,19 @@ function renderVideos() {
     const abtn = el.querySelector("[data-au]");
     if (abtn) abtn.onclick = (e) => { e.stopPropagation(); openAudioSheet(v.id); };
     box.appendChild(el);
+  });
+  requestAnimationFrame(fitVideoTitles);
+}
+
+function fitVideoTitles() {
+  $$("#vlist .vc-main.has-sub").forEach((m) => {
+    const t = m.querySelector(".nc-en");
+    if (!t || !t.offsetWidth) return;
+    m.classList.remove("is-2line");
+    const lh = parseFloat(getComputedStyle(t).lineHeight) || 16;
+    if (t.getBoundingClientRect().height > lh * 1.45) {
+      m.classList.add("is-2line");
+    }
   });
 }
 
@@ -2473,6 +2487,7 @@ function bind() {
   if (vgOk) vgOk.onclick = closeVocabGuide;
   const vgBg = $("#vg-bg");
   if (vgBg) vgBg.onclick = closeVocabGuide;
+  window.addEventListener("resize", fitVideoTitles);
   const bStart = $("#btn-start");
   if (bStart) bStart.onclick = () => {
     const f = S.progress && S.progress.focus;
