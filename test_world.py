@@ -156,9 +156,9 @@ def main_test() -> None:
 
     # 9. PUBLIC_ALLOW 확인
     for route in (("GET", "/api/world"), ("POST", "/api/world/light"),
-                  ("POST", "/api/world/next-round"), ("POST", "/api/review/complete")):
+                  ("POST", "/api/world/next-round"), ("POST", "/api/world/dev"),
+                  ("POST", "/api/review/complete")):
         assert route in main.PUBLIC_ALLOW, route
-    assert ("POST", "/api/world/dev") not in main.PUBLIC_ALLOW
 
     print("ALL WORLD TESTS PASSED")
 

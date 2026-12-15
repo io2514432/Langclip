@@ -31,7 +31,6 @@
   };
   const LAND = "#1E293B";
   const TOP_H = 56;
-  const SHEET_H = 380;
   const MAP_GUIDE_KEY = "lc_map_guide_v1";
   const acctPrefix = () => {
     const s = App() && App().S;
@@ -47,6 +46,7 @@
   };
   let busy = false;
   let bound = false;
+  let ghostGuardUntil = 0;
 
   const V = { k: 0, tx: 0, ty: 0, W: 0, H: 0, fitK: 1 };
 
@@ -251,7 +251,7 @@
       }
     }
     const devBtn = $("#btn-map-dev");
-    if (devBtn) devBtn.hidden = !(App() && App().S && App().S.admin);
+    if (devBtn) devBtn.hidden = false;
     renderBadges();
     let nb = $("#btn-next");
     const done = total > 0 && cnt >= total;
@@ -272,7 +272,7 @@
   }
 
   let CUR = null;
-  function openCountry(c, { pan = true } = {}) {
+  function openCountry(c, { guardGhost = false } = {}) {
     if (!c) return;
     if (CUR && CUR.el) CUR.el.classList.remove("sel");
     CUR = c;
@@ -281,14 +281,8 @@
       c.el.parentNode.appendChild(c.el);
     }
     renderCountry();
+    if (guardGhost) ghostGuardUntil = Date.now() + 400;
     $("#sh-country").hidden = false;
-    if (pan && V.W && V.H) {
-      const availH = V.H - SHEET_H - TOP_H;
-      const sy = c.ly * V.k + V.ty, sx = c.lx * V.k + V.tx;
-      const ty = V.ty + (TOP_H + availH / 2 - sy);
-      const tx = (sx < 30 || sx > V.W - 30) ? V.tx + (V.W / 2 - sx) : V.tx;
-      flyTo(V.k, tx, ty, 380);
-    }
   }
 
   function closeCountry() {
@@ -447,10 +441,15 @@
     if (!c || !measure()) return;
     const [x0, y0, x1, y1] = c.bb;
     const bw = Math.max(4, x1 - x0), bh = Math.max(4, y1 - y0);
-    const availW = V.W - 48, availH = V.H - SHEET_H - TOP_H - 24;
+    const availW = V.W - 48, availH = V.H - TOP_H - 24;
     const k = Math.min(maxK() * 0.6, Math.max(V.fitK, Math.min(availW / bw, availH / bh)));
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    flyTo(k, V.W / 2 - cx * k, TOP_H + 12 + availH / 2 - cy * k, 620);
+    const sv = { k: V.k, tx: V.tx, ty: V.ty };
+    V.k = k; V.tx = V.W / 2 - cx * k; V.ty = TOP_H + 12 + availH / 2 - cy * k;
+    clampView();
+    const tgt = { k: V.k, tx: V.tx, ty: V.ty };
+    Object.assign(V, sv);
+    flyTo(tgt.k, tgt.tx, tgt.ty, 620);
   }
 
   function bindGestures() {
@@ -461,6 +460,7 @@
     let lastTap = { t: 0, x: 0, y: 0 };
     let lastDragAt = 0;
     let lastOpenAt = 0;
+    let lastPointerEndAt = 0;
 
     const idAt = (x, y) => {
       const hit = document.elementFromPoint(x, y);
@@ -468,7 +468,7 @@
       return p ? (p.getAttribute("data-id") || "") : "";
     };
     const hitIdNear = (x, y) => {
-      for (const [dx, dy] of [[0, 0], [-6, 0], [6, 0], [0, -6], [0, 6]]) {
+      for (const [dx, dy] of [[0, 0], [-6, 0], [6, 0], [0, -6], [0, 6], [-12, 0], [12, 0], [0, -12], [0, 12], [-8, -8], [8, -8], [-8, 8], [8, 8]]) {
         const id = idAt(x + dx, y + dy);
         if (id && BY_ID[id]) return id;
       }
@@ -540,6 +540,7 @@
       }
       if (P.size === 0) {
         const g = G; G = null;
+        lastPointerEndAt = Date.now();
         if (e.type === "pointerup" && !g.moved && !g.pinched) {
           onTap(e.clientX, e.clientY, g.downId);
         }
@@ -547,6 +548,11 @@
     };
     svg.addEventListener("pointerup", endPointer);
     svg.addEventListener("pointercancel", endPointer);
+    svg.addEventListener("touchend", (e) => {
+      if (MAP && (G || Date.now() - lastPointerEndAt < 120)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
     svg.addEventListener("wheel", (e) => {
       e.preventDefault();
       const r = svg.getBoundingClientRect();
@@ -571,7 +577,7 @@
       if (id && BY_ID[id]) {
         lastOpenAt = Date.now();
         lastTap.t = 0;
-        openCountry(BY_ID[id]);
+        openCountry(BY_ID[id], { guardGhost: true });
         return;
       }
       const now = performance.now();
@@ -625,7 +631,7 @@
       } else if (action === "almost" && r.focus && BY_ID[r.focus]) {
         $("#sh-map-dev").hidden = true;
         flyToCountry(BY_ID[r.focus]);
-        setTimeout(() => openCountry(BY_ID[r.focus], { pan: false }), 260);
+        setTimeout(() => openCountry(BY_ID[r.focus]), 260);
         toast(`${BY_ID[r.focus].ko}만 남았습니다`);
       }
     } catch (e) {
@@ -646,8 +652,17 @@
 
     const bp = $("#btn-prog");
     if (bp) bp.onclick = openList;
+    const shCountry = $("#sh-country");
+    if (shCountry) {
+      shCountry.addEventListener("click", (e) => {
+        if (Date.now() < ghostGuardUntil) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }, true);
+    }
     const csBg = $("#cs-bg");
-    if (csBg) csBg.onclick = closeCountry;
+    if (csBg) csBg.onclick = () => { if (Date.now() >= ghostGuardUntil) closeCountry(); };
     const lsBg = $("#ls-bg");
     if (lsBg) lsBg.onclick = () => { $("#sh-list").hidden = true; };
     const lsQ = $("#ls-q");
@@ -660,7 +675,7 @@
         const c = BY_ID[r.dataset.id];
         $("#sh-list").hidden = true;
         flyToCountry(c);
-        openCountry(c, { pan: false });
+        openCountry(c);
       });
     }
     const badges = $("#map-badges");

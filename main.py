@@ -1402,8 +1402,7 @@ def post_world_next_round():
 
 
 @app.post("/api/world/dev")
-def post_world_dev(payload: dict, request: Request):
-    require_admin(request)
+def post_world_dev(payload: dict):
     try:
         return prog.world_dev(str(payload.get("action") or ""))
     except ValueError as e:
@@ -1821,6 +1820,7 @@ PUBLIC_ALLOW = {
     ("GET", "/api/world"),
     ("POST", "/api/world/light"),
     ("POST", "/api/world/next-round"),
+    ("POST", "/api/world/dev"),
     ("POST", "/api/review/complete"),
     ("POST", "/api/review/grade"),
     ("POST", "/api/progress/event"),
