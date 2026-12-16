@@ -30,11 +30,17 @@
     oceania: "#22D3EE",
   };
   const OCEAN_DARK = "#122036";
-  const OCEAN_LIGHT = "#243B61";
+  const OCEAN_LIGHT = "#F4FAFF";
   const LAND_DARK = "#1E293B";
-  const LAND_LIGHT = "#334A6E";
+  const LAND_LIGHT = "#DCE6F0";
   const TOP_H = 56;
   const MAP_GUIDE_KEY = "lc_map_guide_v1";
+  const MAP_SORT_LABEL = {
+    cont: "대륙별",
+    todo: "미완료 우선",
+    cost_asc: "필요 별수 적은 순",
+    cost_desc: "필요 별수 많은 순",
+  };
   const TOUR_STEPS = [
     { sel: "#btn-prog", msg: "진행도를 누르면 전체 국가 목록을 보고 원하는 나라를 바로 검색할 수 있어요.", btn: "다음" },
     { sel: "#btn-star", msg: "별을 누르면 별을 모으는 방법과 획득 수량을 확인할 수 있어요.", btn: "확인" },
@@ -212,7 +218,10 @@
     const ratio = total > 0 ? Math.min(1, litCount() / total) : 0;
     const ocean = mix(OCEAN_DARK, OCEAN_LIGHT, ratio);
     const scr = $("#s-map"), wrap = $("#map-wrap");
-    if (scr) scr.style.backgroundColor = ocean;
+    if (scr) {
+      scr.style.backgroundColor = ocean;
+      scr.classList.toggle("is-light", ratio >= 0.52);
+    }
     if (wrap) wrap.style.backgroundColor = ocean;
     const landBase = mix(LAND_DARK, LAND_LIGHT, ratio);
     glow.innerHTML = "";
@@ -465,25 +474,54 @@
     }
   }
 
+  let mapSort = "cont";
+  function syncMapSortUI() {
+    const btn = $("#btn-map-sort");
+    if (btn) btn.textContent = (MAP_SORT_LABEL[mapSort] || "대륙별") + " ▾";
+    document.querySelectorAll("#sh-map-sort [data-msort]").forEach((opt) => {
+      opt.classList.toggle("on", opt.dataset.msort === mapSort);
+    });
+  }
+
+  function countryRowHTML(c) {
+    let st, cls = "";
+    if (isLit(c)) { st = "밝힘"; cls = " lit"; }
+    else if (invOf(c) > 0) st = `${invOf(c)} / ${costOf(c)}`;
+    else st = `별 ${costOf(c)}개`;
+    return `<button type="button" class="ls-row" data-id="${esc(c.id)}"><span class="ls-n">${esc(c.ko)}<small>${esc(c.en)}</small></span><span class="ls-s${cls}">${esc(st)}</span></button>`;
+  }
+
   function renderList() {
     if (!MAP) return;
+    syncMapSortUI();
     const q = ($("#ls-q").value || "").trim().toLowerCase();
+    const match = (c) => !q || c.ko.toLowerCase().includes(q) || c.en.toLowerCase().includes(q);
     const box = $("#ls-body");
     let html = "";
-    CONT.forEach((ct) => {
-      const all = MAP.countries.filter((c) => c.c === ct.id);
-      const list = q ? all.filter((c) => c.ko.toLowerCase().includes(q) || c.en.toLowerCase().includes(q)) : all;
-      if (!list.length) return;
-      const lit = all.filter((c) => isLit(c)).length;
-      html += `<div class="ls-sec"><span><i style="background:${COLOR[ct.id]}"></i>${ct.ko}</span><b>${lit} / ${all.length}</b></div>`;
-      list.forEach((c) => {
-        let st, cls = "";
-        if (isLit(c)) { st = "밝힘"; cls = " lit"; }
-        else if (invOf(c) > 0) st = `${invOf(c)} / ${costOf(c)}`;
-        else st = `별 ${costOf(c)}개`;
-        html += `<button type="button" class="ls-row" data-id="${esc(c.id)}"><span class="ls-n">${esc(c.ko)}<small>${esc(c.en)}</small></span><span class="ls-s${cls}">${esc(st)}</span></button>`;
+    if (mapSort === "cont") {
+      CONT.forEach((ct) => {
+        const all = MAP.countries.filter((c) => c.c === ct.id);
+        const list = all.filter(match);
+        if (!list.length) return;
+        const lit = all.filter((c) => isLit(c)).length;
+        html += `<div class="ls-sec"><span><i style="background:${COLOR[ct.id]}"></i>${ct.ko}</span><b>${lit} / ${all.length}</b></div>`;
+        list.forEach((c) => { html += countryRowHTML(c); });
       });
-    });
+    } else {
+      const list = MAP.countries.filter(match).slice();
+      const cmpKo = (a, b) => a.ko.localeCompare(b.ko, "ko");
+      if (mapSort === "todo") {
+        list.sort((a, b) => ((isLit(a) ? 1 : 0) - (isLit(b) ? 1 : 0))
+          || ((invOf(b) > 0 ? 1 : 0) - (invOf(a) > 0 ? 1 : 0))
+          || (costOf(a) - costOf(b))
+          || cmpKo(a, b));
+      } else if (mapSort === "cost_asc") {
+        list.sort((a, b) => (costOf(a) - costOf(b)) || cmpKo(a, b));
+      } else if (mapSort === "cost_desc") {
+        list.sort((a, b) => (costOf(b) - costOf(a)) || cmpKo(a, b));
+      }
+      list.forEach((c) => { html += countryRowHTML(c); });
+    }
     box.innerHTML = html || `<p class="ls-empty">검색 결과가 없어요</p>`;
   }
 
@@ -768,6 +806,19 @@
     if (csBg) csBg.onclick = () => { if (Date.now() >= ghostGuardUntil) closeCountry(); };
     const lsBg = $("#ls-bg");
     if (lsBg) lsBg.onclick = () => { $("#sh-list").hidden = true; };
+    const bSort = $("#btn-map-sort");
+    if (bSort) bSort.onclick = () => { syncMapSortUI(); $("#sh-map-sort").hidden = false; };
+    const msBg = $("#ms-bg");
+    if (msBg) msBg.onclick = () => { $("#sh-map-sort").hidden = true; };
+    document.querySelectorAll("#sh-map-sort [data-msort]").forEach((opt) => {
+      opt.onclick = () => {
+        mapSort = opt.dataset.msort || "cont";
+        $("#sh-map-sort").hidden = true;
+        renderList();
+        const body = $("#ls-body");
+        if (body) body.scrollTop = 0;
+      };
+    });
     const lsQ = $("#ls-q");
     if (lsQ) lsQ.addEventListener("input", renderList);
     const lsBody = $("#ls-body");
@@ -904,9 +955,9 @@
 
   function hasOverlay() {
     const mp = $("#map-pop"), mg = $("#map-guide"), mt = $("#map-tour"), sc = $("#sh-country"),
-      sl = $("#sh-list"), sd = $("#sh-map-dev"), ss = $("#sh-stars"), bp = $("#sh-badge-pick");
+      sl = $("#sh-list"), sms = $("#sh-map-sort"), sd = $("#sh-map-dev"), ss = $("#sh-stars"), bp = $("#sh-badge-pick");
     return (mp && !mp.hidden) || (mg && !mg.hidden) || (mt && !mt.hidden) || (sc && !sc.hidden)
-      || (sl && !sl.hidden) || (sd && !sd.hidden) || (ss && !ss.hidden) || (bp && !bp.hidden);
+      || (sl && !sl.hidden) || (sms && !sms.hidden) || (sd && !sd.hidden) || (ss && !ss.hidden) || (bp && !bp.hidden);
   }
 
   function closeOverlay() {
@@ -924,6 +975,8 @@
     if (sd && !sd.hidden) { sd.hidden = true; return true; }
     const sc = $("#sh-country");
     if (sc && !sc.hidden) { closeCountry(); return true; }
+    const sms = $("#sh-map-sort");
+    if (sms && !sms.hidden) { sms.hidden = true; return true; }
     const sl = $("#sh-list");
     if (sl && !sl.hidden) { sl.hidden = true; return true; }
     return false;
