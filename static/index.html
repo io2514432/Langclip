@@ -10,11 +10,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="/style.css?v=8.15.4" />
+<link rel="stylesheet" href="/style.css?v=8.15.5" />
 </head>
-<body class="tab-home">
-  <!-- ================= 스플래시 (첫 접속 1회) ================= -->
-  <div class="splash" id="splash" role="status" aria-label="Langclip">
+<body class="tab-home is-booting">
+  <!-- ================= 스플래시 (로그인 후) ================= -->
+  <div class="splash" id="splash" role="status" aria-label="Langclip" hidden>
     <div class="splash-in">
       <span class="bg-phrase sp-ko">복 많이 받으세요.</span>
       <span class="bg-phrase sp-en">God bless you.</span>
@@ -33,29 +33,6 @@
       <span class="bg-phrase sp-es">Dios le bendiga mucho.</span>
     </div>
   </div>
-
-  <script>
-  (function () {
-    var el = document.getElementById("splash");
-    if (!el || !el.parentNode) return;
-
-    var MIN = 900, t0 = Date.now(), done = false;
-    function hide() {
-      if (done) return;
-      done = true;
-      el.classList.add("out");
-      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 460);
-    }
-    var ticks = 0;
-    var iv = setInterval(function () {
-      ticks++;
-      if (window.__lcReady === true || ticks > 75) {
-        clearInterval(iv);
-        setTimeout(hide, Math.max(0, MIN - (Date.now() - t0)));
-      }
-    }, 80);
-  })();
-  </script>
 
   <!-- ================= 전체 비밀번호 ================= -->
   <div class="auth-gate" id="pass-gate" hidden>
@@ -1136,7 +1113,7 @@
           </div>
           <div class="vg-step">
             <span class="vg-n">2.</span>
-            <div class="vg-tx"><b>나라에 빛 밝히기</b><em>지도를 확대해 나라를 직접 누르거나, 좌상단 진행도 배지를 눌러 나라를 검색해 보세요. 나라 규모에 맞춰 필요한 만큼 별을 넣으면 대륙에 불을 밝힐 수 있습니다. (진행도 배지에서 전체 국가 리스트도 확인할 수 있어요.)</em></div>
+            <div class="vg-tx"><b>나라에 빛 밝히기</b><em>지도를 확대해 나라를 직접 누르거나, 좌상단 진행도 배지를 눌러 나라를 검색해 보세요. 나라 규모에 맞춰 필요한 만큼 별을 넣어 대륙에 불을 밝힐 수 있습니다. (진행도 배지에서 전체 국가 리스트도 확인할 수 있어요.)</em></div>
           </div>
           <div class="vg-step">
             <span class="vg-n">3.</span>
@@ -1151,13 +1128,13 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.15.4"></script>
-<script src="/player.js?v=8.15.4"></script>
-<script src="/light.js?v=8.15.4"></script>
-<script src="/copycat.js?v=8.15.4"></script>
-<script src="/scoring.js?v=8.15.4"></script>
-<script src="/world.js?v=8.15.4"></script>
-<script src="/app.js?v=8.15.4"></script>
-<script src="/sync.js?v=8.15.4"></script>
+<script src="/util.js?v=8.15.5"></script>
+<script src="/player.js?v=8.15.5"></script>
+<script src="/light.js?v=8.15.5"></script>
+<script src="/copycat.js?v=8.15.5"></script>
+<script src="/scoring.js?v=8.15.5"></script>
+<script src="/world.js?v=8.15.5"></script>
+<script src="/app.js?v=8.15.5"></script>
+<script src="/sync.js?v=8.15.5"></script>
 </body>
 </html>

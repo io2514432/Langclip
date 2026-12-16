@@ -3736,6 +3736,34 @@ document.addEventListener("click", async (e) => {
   } finally { b.disabled = false; }
 }, true);
 /* ================= 계정 로그인 · 부트 ================= */
+let _splashAt = 0;
+let _splashTimer = 0;
+function showSplash() {
+  const el = $("#splash");
+  if (!el) return;
+  clearTimeout(_splashTimer);
+  el.classList.remove("out");
+  el.hidden = false;
+  _splashAt = Date.now();
+}
+
+function hideSplash(minMs = 900) {
+  const el = $("#splash");
+  if (!el || el.hidden) return Promise.resolve();
+  const wait = Math.max(0, minMs - (Date.now() - _splashAt));
+  return new Promise((resolve) => {
+    clearTimeout(_splashTimer);
+    _splashTimer = setTimeout(() => {
+      el.classList.add("out");
+      _splashTimer = setTimeout(() => {
+        el.hidden = true;
+        el.classList.remove("out");
+        resolve();
+      }, 460);
+    }, wait);
+  });
+}
+
 function showPassGate() {
   const gate = $("#pass-gate");
   if (!gate) return;
@@ -3754,7 +3782,7 @@ function hidePassGate() {
   if (gate) gate.hidden = true;
 }
 
-async function continueAfterPasscode() {
+async function continueAfterPasscode({ fromPassGate = false } = {}) {
   try {
     const me = await api("/api/auth/me");
     S.account = me.account || null;
@@ -3773,7 +3801,10 @@ async function continueAfterPasscode() {
   if (S.authRequired && !S.account) {
     renderSettings();
     showAuthGate(false);
+    if (fromPassGate) hidePassGate();
   } else {
+    showSplash();
+    if (fromPassGate) hidePassGate();
     show("s-home");
     await enterAppAfterAuth();
   }
@@ -3794,8 +3825,7 @@ async function submitPasscode(e) {
   if (err) err.hidden = true;
   try {
     await jsonPost("/api/auth/passcode", { passcode });
-    hidePassGate();
-    await continueAfterPasscode();
+    await continueAfterPasscode({ fromPassGate: true });
   } catch (ex) {
     if (err) { err.textContent = ex.message || "비밀번호가 올바르지 않습니다"; err.hidden = false; }
     if (inp) { inp.focus(); try { inp.select(); } catch (e2) {} }
@@ -3848,7 +3878,8 @@ function maybeShowOnboarding() {
   if (gate && !gate.hidden) return;
   try {
     if (localStorage.getItem(acctPrefix() + OB_KEY) !== "1") {
-      const wait = document.getElementById("splash") ? 650 : 120;
+      const sp = $("#splash");
+      const wait = (sp && !sp.hidden) ? 650 : 120;
       setTimeout(obShow, wait);
     }
   } catch (e) {}
@@ -3862,6 +3893,7 @@ async function enterAppAfterAuth() {
   renderSettings();
   if (window.LCWorld) window.LCWorld.load();
   window.__lcReady = true;
+  await hideSplash();
   maybeShowOnboarding();
 }
 
@@ -3890,6 +3922,7 @@ async function submitAuthLogin(e) {
     S.progress = null;
     S.notes = { sentences: [], words: [] };
     if (typeof HEARD !== "undefined") HEARD.clear();
+    showSplash();
     hideAuthGate();
     show("s-home");
     await enterAppAfterAuth();
@@ -3942,10 +3975,14 @@ async function logoutAccount() {
 
     if (S.passRequired) {
       showPassGate();
+      document.body.classList.remove("is-booting");
       return;
     }
-    await continueAfterPasscode();
+    showSplash();
+    document.body.classList.remove("is-booting");
+    await continueAfterPasscode({ fromPassGate: false });
   } finally {
+    document.body.classList.remove("is-booting");
     window.__lcReady = true;
   }
 })();
