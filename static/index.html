@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <style>body.is-booting{background:#fff}body.is-booting .stage{display:none!important}</style>
-<link rel="stylesheet" href="/style.css?v=8.15.6" />
+<link rel="stylesheet" href="/style.css?v=8.15.7" />
 </head>
 <body class="tab-home is-booting">
   <!-- ================= 스플래시 (로그인 후) ================= -->
@@ -453,6 +453,7 @@
       <!-- ================= RANKING ================= -->
       <section class="screen" id="s-map">
         <div class="map-wrap" id="map-wrap">
+          <div class="ocean-sweep" id="ocean-sweep" aria-hidden="true"></div>
           <svg id="map" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <filter id="f-glow" x="-30%" y="-30%" width="160%" height="160%">
@@ -470,7 +471,7 @@
         <div class="map-top">
           <button type="button" class="mt-prog" id="btn-prog"><b id="m-prog">0 / 175</b></button>
           <span class="mt-round" id="m-round">1회차</span>
-          <span class="mt-star"><svg class="ic"><use href="#i-fstar"/></svg><b id="m-star">0</b></span>
+          <button type="button" class="mt-star" id="btn-star" aria-label="별 획득 방법"><svg class="ic"><use href="#i-fstar"/></svg><b id="m-star">0</b></button>
         </div>
         <button type="button" class="mt-dev" id="btn-map-dev">테스트</button>
         <div class="map-badges" id="map-badges"></div>
@@ -1125,17 +1126,68 @@
       </div>
     </div>
 
+    <div class="sheet-wrap" id="sh-stars" hidden>
+      <div class="sheet-bg" id="ss-bg"></div>
+      <div class="sheet">
+        <div class="sheet-grip"></div>
+        <h3 class="sh-title">별 획득 방법</h3>
+        <dl class="cs-rows ss-rows">
+          <div><dt>초급 테스트 통과 (80점 이상)</dt><dd>+1개</dd></div>
+          <div><dt>중급 테스트 통과 (80점 이상)</dt><dd>+3개</dd></div>
+          <div><dt>고급 테스트 통과 (80점 이상)</dt><dd>+5개</dd></div>
+          <div><dt>일일 학습 완료 (항목당)</dt><dd>+1개</dd></div>
+          <div><dt>일일 학습 전체 완료 보너스</dt><dd>+2개</dd></div>
+          <div><dt>단어장 오늘의 복습 완료</dt><dd>+3개</dd></div>
+          <div><dt>대륙 완성 보너스 (마지막 대륙 제외)</dt><dd>+10개</dd></div>
+        </dl>
+        <div class="cs-btns">
+          <button type="button" class="btn primary" id="ss-close">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-wrap" id="sh-badge-pick" hidden>
+      <div class="sheet-bg" id="bp-bg"></div>
+      <div class="sheet map-ls-sheet">
+        <div class="sheet-grip"></div>
+        <h3 class="sh-title">배지 나라 선택</h3>
+        <input class="sh-search" id="bp-q" type="search" placeholder="나라 이름 검색" autocomplete="off" />
+        <div class="ls-body" id="bp-body"></div>
+      </div>
+    </div>
+
+    <div class="mtour" id="map-tour" hidden>
+      <svg class="mtour-mask" id="mtour-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <mask id="mtour-mask">
+            <rect width="100%" height="100%" fill="#fff"/>
+            <rect id="mtour-hole" x="0" y="0" width="0" height="0" rx="8" fill="#000"/>
+          </mask>
+        </defs>
+        <rect width="100%" height="100%" fill="rgba(11,18,32,0.72)" mask="url(#mtour-mask)"/>
+        <rect id="mtour-ring" x="0" y="0" width="0" height="0" rx="8" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.5"/>
+      </svg>
+      <div class="mtour-tip" id="mtour-tip" role="dialog" aria-modal="true">
+        <span class="mtour-arrow" id="mtour-arrow"></span>
+        <p class="mtour-msg" id="mtour-msg"></p>
+        <div class="mtour-foot">
+          <span class="mtour-step" id="mtour-step">1 / 2</span>
+          <button type="button" class="mtour-btn" id="mtour-next">다음</button>
+        </div>
+      </div>
+    </div>
+
     <div class="toast" id="toast" hidden></div>
   </div>
 </div>
 
-<script src="/util.js?v=8.15.6"></script>
-<script src="/player.js?v=8.15.6"></script>
-<script src="/light.js?v=8.15.6"></script>
-<script src="/copycat.js?v=8.15.6"></script>
-<script src="/scoring.js?v=8.15.6"></script>
-<script src="/world.js?v=8.15.6"></script>
-<script src="/app.js?v=8.15.6"></script>
-<script src="/sync.js?v=8.15.6"></script>
+<script src="/util.js?v=8.15.7"></script>
+<script src="/player.js?v=8.15.7"></script>
+<script src="/light.js?v=8.15.7"></script>
+<script src="/copycat.js?v=8.15.7"></script>
+<script src="/scoring.js?v=8.15.7"></script>
+<script src="/world.js?v=8.15.7"></script>
+<script src="/app.js?v=8.15.7"></script>
+<script src="/sync.js?v=8.15.7"></script>
 </body>
 </html>

@@ -135,11 +135,13 @@ def main_test() -> None:
     finally:
         prog._UID.reset(tok)
 
-    # 7. next-round 호출 -> 배지 추가, 2회차(한국 비용 8로 증가)
-    nr = c.post("/api/world/next-round", json={})
+    # 7. next-round 호출 -> 잘못된 국가 코드 400, 유효 국가 코드 배지 추가, 2회차(한국 비용 8로 증가)
+    bad_code = c.post("/api/world/next-round", json={"code": "ZZZ"})
+    assert bad_code.status_code == 400
+    nr = c.post("/api/world/next-round", json={"code": "JPN"})
     assert nr.status_code == 200, nr.text
     nj = nr.json()
-    assert nj["badge"]["r"] == 1 and len(nj["state"]["badges"]) == 1
+    assert nj["badge"]["r"] == 1 and nj["badge"]["c"] == "JPN" and len(nj["state"]["badges"]) == 1
     assert nj["state"]["round"] == 2 and nj["state"]["lit_count"] == 0
     r2_kor = c.post("/api/world/light", json={"code": "KOR"})
     assert r2_kor.status_code == 200 and r2_kor.json()["spent_now"] == 8

@@ -29,9 +29,16 @@
     samerica: "#A78BFA",
     oceania: "#22D3EE",
   };
-  const LAND = "#1E293B";
+  const OCEAN_DARK = "#122036";
+  const OCEAN_LIGHT = "#243B61";
+  const LAND_DARK = "#1E293B";
+  const LAND_LIGHT = "#334A6E";
   const TOP_H = 56;
   const MAP_GUIDE_KEY = "lc_map_guide_v1";
+  const TOUR_STEPS = [
+    { sel: "#btn-prog", msg: "진행도를 누르면 전체 국가 목록을 보고 원하는 나라를 바로 검색할 수 있어요.", btn: "다음" },
+    { sel: "#btn-star", msg: "별을 누르면 별을 모으는 방법과 획득 수량을 확인할 수 있어요.", btn: "확인" },
+  ];
   const acctPrefix = () => {
     const s = App() && App().S;
     return s && s.account && s.account.uid ? s.account.uid + ":" : "";
@@ -82,17 +89,12 @@
     return `${p.toLocaleString()}명`;
   }
 
-  function badgeSVG(label, w = 30) {
-    const h = Math.round(w * 44 / 36);
-    return `<svg viewBox="0 0 36 44" width="${w}" height="${h}" aria-hidden="true">`
-      + `<path d="M11 25L7 42l6.5-3.4L18 42V26z" fill="#D97706"/>`
-      + `<path d="M25 25l4 17-6.5-3.4L18 42V26z" fill="#B45309"/>`
-      + `<rect x="6.5" y="4.5" width="23" height="23" rx="5.5" fill="#F5B301"/>`
-      + `<rect x="6.5" y="4.5" width="23" height="23" rx="5.5" transform="rotate(45 18 16)" fill="#F5B301"/>`
-      + `<circle cx="18" cy="16" r="10.4" fill="#FBBF24"/>`
-      + `<circle cx="18" cy="16" r="8.6" fill="none" stroke="#FFFBEB" stroke-opacity=".65" stroke-width="1"/>`
-      + `<text x="18" y="20.4" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="850">${esc(label)}</text>`
-      + `</svg>`;
+  function badgeHTML(item, lg) {
+    const c = item && item.c ? BY_ID[item.c] : null;
+    if (c && c.a2) {
+      return `<span class="flag-badge${lg ? " lg" : ""}"><img src="https://flagcdn.com/w80/${esc(c.a2)}.png" alt="${esc(c.ko)}" /></span>`;
+    }
+    return `<span class="flag-badge is-num${lg ? " lg" : ""}">${esc((item && item.r) || 1)}</span>`;
   }
 
   const ICON_STAR = '<svg viewBox="0 0 24 24" width="44" height="44" style="color:#FBBF24"><use href="#i-fstar"/></svg>';
@@ -197,21 +199,41 @@
     });
   }
 
-  function fillOf(c) {
+  function fillOf(c, landBase = LAND_DARK) {
     if (isLit(c)) return COLOR[c.c];
     const r = invOf(c) / Math.max(1, costOf(c));
-    return r > 0 ? mix(LAND, COLOR[c.c], 0.16 + 0.42 * r) : LAND;
+    return r > 0 ? mix(landBase, COLOR[c.c], 0.18 + 0.42 * r) : landBase;
   }
 
   function paint() {
     const glow = $("#g-glow");
     if (!glow || !MAP) return;
+    const total = MAP.countries.length;
+    const ratio = total > 0 ? Math.min(1, litCount() / total) : 0;
+    const ocean = mix(OCEAN_DARK, OCEAN_LIGHT, ratio);
+    const scr = $("#s-map"), wrap = $("#map-wrap");
+    if (scr) scr.style.backgroundColor = ocean;
+    if (wrap) wrap.style.backgroundColor = ocean;
+    const landBase = mix(LAND_DARK, LAND_LIGHT, ratio);
     glow.innerHTML = "";
     MAP.countries.forEach((c) => {
       if (!c.el) return;
-      c.el.style.fill = fillOf(c);
-      if (isLit(c)) glow.appendChild(el("path", { d: c.d, class: "glow", fill: COLOR[c.c] }));
+      const lit = isLit(c);
+      c.el.classList.toggle("lit", lit);
+      c.el.style.fill = fillOf(c, landBase);
+      if (lit) glow.appendChild(el("path", { d: c.d, class: "glow", fill: COLOR[c.c] }));
     });
+  }
+
+  let sweepTimer = 0;
+  function playOceanSweep() {
+    const sw = $("#ocean-sweep");
+    if (!sw) return;
+    clearTimeout(sweepTimer);
+    sw.classList.remove("go");
+    void sw.offsetWidth;
+    sw.classList.add("go");
+    sweepTimer = setTimeout(() => sw.classList.remove("go"), 1600);
   }
 
   function ripple(c) {
@@ -230,9 +252,13 @@
     const box = $("#map-badges");
     if (!box) return;
     const list = ST.badges || [];
-    box.innerHTML = list.map((b, i) =>
-      `<button type="button" class="mbadge" data-bi="${i}" aria-label="${b.r}번째 완성">${badgeSVG(b.r, 30)}</button>`
-    ).join("");
+    box.innerHTML = list.map((b, i) => {
+      const c = b && b.c ? BY_ID[b.c] : null;
+      if (c && c.a2) {
+        return `<button type="button" class="mbadge" data-bi="${i}" aria-label="${esc(c.ko)} (${b.r}번째 완성)"><img src="https://flagcdn.com/w80/${esc(c.a2)}.png" alt="${esc(c.ko)}" /></button>`;
+      }
+      return `<button type="button" class="mbadge is-num" data-bi="${i}" aria-label="${b.r}번째 완성">${esc(b.r)}</button>`;
+    }).join("");
   }
 
   function renderTop(bump) {
@@ -263,8 +289,8 @@
       nb.type = "button";
       nb.id = "btn-next";
       nb.className = "btn primary next-round";
-      nb.textContent = "다음 회차 시작";
-      nb.onclick = confirmNext;
+      nb.textContent = "배지 획득";
+      nb.onclick = openBadgePicker;
       scr.appendChild(nb);
     } else if (!done && nb) {
       nb.remove();
@@ -361,7 +387,12 @@
         return;
       }
       if (ST.world_done) {
-        setTimeout(() => { closeCountry(); fitAll(true); celebrate(); }, 750);
+        setTimeout(() => {
+          closeCountry();
+          fitAll(true);
+          setTimeout(() => playOceanSweep(), 380);
+          setTimeout(() => celebrate(), 1950);
+        }, 650);
       }
     } catch (e) {
       toast(e.message || "별 투입에 실패했습니다", 2600);
@@ -373,28 +404,54 @@
 
   function celebrate() {
     mapPopup({
-      ic: badgeSVG(ST.round || 1, 52),
-      t: "세계지도를 모두 밝혔어요",
-      s: "다음 회차를 시작하면\n우상단에 완성 배지가 추가돼요.",
-      btns: [{ label: "닫기", sub: true }, { label: "다음 회차 시작", fn: nextRound }],
+      t: "축하합니다!",
+      s: "모든 국가에 빛을 밝혔습니다.",
+      btns: [{ label: "닫기", sub: true }, { label: "배지 획득", fn: openBadgePicker }],
     });
   }
 
-  function confirmNext() {
+  function renderBadgePicker() {
+    if (!MAP) return;
+    const q = ($("#bp-q").value || "").trim().toLowerCase();
+    const box = $("#bp-body");
+    let html = "";
+    CONT.forEach((ct) => {
+      const all = MAP.countries.filter((c) => c.c === ct.id);
+      const list = q ? all.filter((c) => c.ko.toLowerCase().includes(q) || c.en.toLowerCase().includes(q)) : all;
+      if (!list.length) return;
+      html += `<div class="ls-sec"><span><i style="background:${COLOR[ct.id]}"></i>${ct.ko}</span><b>${list.length}개국</b></div>`;
+      list.forEach((c) => {
+        const flag = c.a2 ? `<span class="flag-badge sm"><img src="https://flagcdn.com/w80/${esc(c.a2)}.png" alt="" loading="lazy" /></span>` : "";
+        html += `<button type="button" class="ls-row" data-bid="${esc(c.id)}"><span class="bp-left">${flag}<span class="ls-n">${esc(c.ko)}<small>${esc(c.en)}</small></span></span></button>`;
+      });
+    });
+    box.innerHTML = html || `<p class="ls-empty">검색 결과가 없어요</p>`;
+  }
+
+  function openBadgePicker() {
+    if (!MAP) return;
+    $("#bp-q").value = "";
+    renderBadgePicker();
+    $("#sh-badge-pick").hidden = false;
+    $("#bp-body").scrollTop = 0;
+  }
+
+  function confirmBadgeCountry(c) {
+    if (!c) return;
     const nextR = Number(ST.round || 1) + 1;
     mapPopup({
-      ic: badgeSVG(ST.round || 1, 52),
-      t: `${nextR}회차를 시작할까요?`,
-      s: `지도가 다시 어두워지고\n필요한 별이 ${nextR}배가 돼요.`,
-      btns: [{ label: "취소", sub: true }, { label: "시작", fn: nextRound }],
+      ic: badgeHTML({ c: c.id, r: ST.round || 1 }, true),
+      t: `${c.ko} 배지를 획득할까요?`,
+      s: `우상단에 배지가 추가되고 ${nextR}회차가 시작돼요.\n(필요한 별 ${nextR}배)`,
+      btns: [{ label: "취소", sub: true }, { label: "획득", fn: () => nextRound(c.id) }],
     });
   }
 
-  async function nextRound() {
+  async function nextRound(code) {
     if (busy) return;
     busy = true;
     try {
-      const r = await jsonPost("/api/world/next-round", {});
+      const r = await jsonPost("/api/world/next-round", { code: code || "" });
       if (r && r.state) ST = r.state;
       closeCountry();
       paint();
@@ -591,15 +648,61 @@
     }
   }
 
+  let tourIdx = -1;
+  function positionMapTour() {
+    const wrap = $("#map-tour");
+    if (!wrap || wrap.hidden || tourIdx < 0 || tourIdx >= TOUR_STEPS.length) return;
+    const step = TOUR_STEPS[tourIdx];
+    const target = $(step.sel);
+    const hole = $("#mtour-hole"), ring = $("#mtour-ring"), tip = $("#mtour-tip"), arrow = $("#mtour-arrow");
+    if (!target || !hole || !ring || !tip || !arrow) return;
+    const r = target.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const hx = Math.max(4, r.left - 8), hy = Math.max(4, r.top - 4);
+    const hw = r.width + 16, hh = r.height + 8;
+    [hole, ring].forEach((elR) => {
+      elR.setAttribute("x", String(hx));
+      elR.setAttribute("y", String(hy));
+      elR.setAttribute("width", String(hw));
+      elR.setAttribute("height", String(hh));
+    });
+    $("#mtour-msg").textContent = step.msg;
+    $("#mtour-step").textContent = `${tourIdx + 1} / ${TOUR_STEPS.length}`;
+    $("#mtour-next").textContent = step.btn;
+    const vw = window.innerWidth;
+    const tipW = Math.min(276, vw - 32);
+    tip.style.width = `${tipW}px`;
+    const cx = r.left + r.width / 2;
+    const left = Math.max(16, Math.min(vw - tipW - 16, cx - tipW / 2));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${r.bottom + 14}px`;
+    arrow.style.left = `${Math.max(16, Math.min(tipW - 26, cx - left - 5))}px`;
+  }
+
+  function startMapTour() {
+    const scr = $("#s-map"), wrap = $("#map-tour");
+    if (!scr || !scr.classList.contains("is-active") || !wrap) return;
+    tourIdx = 0;
+    wrap.hidden = false;
+    positionMapTour();
+  }
+
+  function closeMapTour() {
+    tourIdx = -1;
+    const wrap = $("#map-tour");
+    if (wrap) wrap.hidden = true;
+  }
+
   function openMapGuide() {
     const elG = $("#map-guide");
     if (elG) elG.hidden = false;
   }
 
-  function closeMapGuide() {
+  function closeMapGuide({ startTour = false } = {}) {
     const elG = $("#map-guide");
     if (elG) elG.hidden = true;
     try { localStorage.setItem(acctPrefix() + MAP_GUIDE_KEY, "1"); } catch (_) {}
+    if (startTour) requestAnimationFrame(() => startMapTour());
   }
 
   function maybeShowMapGuide() {
@@ -685,10 +788,11 @@
         if (!b) return;
         const item = (ST.badges || [])[Number(b.dataset.bi)];
         if (!item) return;
+        const c = item.c ? BY_ID[item.c] : null;
         mapPopup({
-          ic: badgeSVG(item.r, 52),
+          ic: badgeHTML(item, true),
           t: `${item.r}번째 완성`,
-          s: item.d || "",
+          s: [c ? c.ko : "", item.d || ""].filter(Boolean).join("\n"),
           btns: [{ label: "확인" }],
         });
       });
@@ -696,12 +800,41 @@
     const mpopBg = $("#mpop-bg");
     if (mpopBg) mpopBg.onclick = () => { $("#map-pop").hidden = true; };
 
+    const bStar = $("#btn-star");
+    if (bStar) bStar.onclick = () => { $("#sh-stars").hidden = false; };
+    const ssBg = $("#ss-bg");
+    if (ssBg) ssBg.onclick = () => { $("#sh-stars").hidden = true; };
+    const ssClose = $("#ss-close");
+    if (ssClose) ssClose.onclick = () => { $("#sh-stars").hidden = true; };
+
+    const bpBg = $("#bp-bg");
+    if (bpBg) bpBg.onclick = () => { $("#sh-badge-pick").hidden = true; };
+    const bpQ = $("#bp-q");
+    if (bpQ) bpQ.addEventListener("input", renderBadgePicker);
+    const bpBody = $("#bp-body");
+    if (bpBody) {
+      bpBody.addEventListener("click", (e) => {
+        const r = e.target.closest("[data-bid]");
+        if (!r) return;
+        const c = BY_ID[r.dataset.bid];
+        $("#sh-badge-pick").hidden = true;
+        confirmBadgeCountry(c);
+      });
+    }
+
     const bHelp = $("#btn-map-help");
     if (bHelp) bHelp.onclick = openMapGuide;
     const mgOk = $("#mg-ok");
-    if (mgOk) mgOk.onclick = closeMapGuide;
+    if (mgOk) mgOk.onclick = () => closeMapGuide({ startTour: true });
     const mgBg = $("#mg-bg");
-    if (mgBg) mgBg.onclick = closeMapGuide;
+    if (mgBg) mgBg.onclick = () => closeMapGuide({ startTour: false });
+    const mtNext = $("#mtour-next");
+    if (mtNext) {
+      mtNext.onclick = () => {
+        if (tourIdx + 1 < TOUR_STEPS.length) { tourIdx++; positionMapTour(); }
+        else closeMapTour();
+      };
+    }
 
     const bDev = $("#btn-map-dev");
     if (bDev) bDev.onclick = () => { $("#sh-map-dev").hidden = false; };
@@ -714,6 +847,7 @@
     if (mReset) mReset.onclick = () => runDevAction("reset");
 
     window.addEventListener("resize", () => {
+      positionMapTour();
       if (!MAP || !V.k) return;
       const cx = (V.W / 2 - V.tx) / V.k, cy = (V.H / 2 - V.ty) / V.k;
       const rel = V.k / V.fitK;
@@ -769,15 +903,23 @@
   }
 
   function hasOverlay() {
-    const mp = $("#map-pop"), mg = $("#map-guide"), sc = $("#sh-country"), sl = $("#sh-list"), sd = $("#sh-map-dev");
-    return (mp && !mp.hidden) || (mg && !mg.hidden) || (sc && !sc.hidden) || (sl && !sl.hidden) || (sd && !sd.hidden);
+    const mp = $("#map-pop"), mg = $("#map-guide"), mt = $("#map-tour"), sc = $("#sh-country"),
+      sl = $("#sh-list"), sd = $("#sh-map-dev"), ss = $("#sh-stars"), bp = $("#sh-badge-pick");
+    return (mp && !mp.hidden) || (mg && !mg.hidden) || (mt && !mt.hidden) || (sc && !sc.hidden)
+      || (sl && !sl.hidden) || (sd && !sd.hidden) || (ss && !ss.hidden) || (bp && !bp.hidden);
   }
 
   function closeOverlay() {
     const mp = $("#map-pop");
     if (mp && !mp.hidden) { mp.hidden = true; return true; }
+    const mt = $("#map-tour");
+    if (mt && !mt.hidden) { closeMapTour(); return true; }
     const mg = $("#map-guide");
-    if (mg && !mg.hidden) { closeMapGuide(); return true; }
+    if (mg && !mg.hidden) { closeMapGuide({ startTour: false }); return true; }
+    const bp = $("#sh-badge-pick");
+    if (bp && !bp.hidden) { bp.hidden = true; return true; }
+    const ss = $("#sh-stars");
+    if (ss && !ss.hidden) { ss.hidden = true; return true; }
     const sd = $("#sh-map-dev");
     if (sd && !sd.hidden) { sd.hidden = true; return true; }
     const sc = $("#sh-country");

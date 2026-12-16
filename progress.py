@@ -1403,15 +1403,21 @@ def world_light(code: str, amount: int | None = None) -> dict:
     }
 
 
-def world_next_round() -> dict:
+def world_next_round(badge_code: str = "") -> dict:
     cat = _world_catalog()
     w = _world_load()
     total = len(cat["countries"])
     lit_count = len([cid for cid in (w.get("lit") or {}) if cid in cat["by_id"]])
     if lit_count < total:
         raise ValueError("세계지도의 모든 나라를 먼저 밝혀주세요")
+    cid = str(badge_code or "").strip().upper()
+    if cid:
+        if cid not in cat["by_id"]:
+            raise ValueError("존재하지 않는 국가입니다")
+    else:
+        cid = "KOR" if "KOR" in cat["by_id"] else str(cat["countries"][0]["id"])
     rnd = int(w.get("round") or 1)
-    badge = {"r": rnd, "d": _nowdt().strftime("%Y.%m.%d")}
+    badge = {"r": rnd, "d": _nowdt().strftime("%Y.%m.%d"), "c": cid}
     w["badges"].append(badge)
     w["round"] = rnd + 1
     w["inv"] = {}
@@ -1421,7 +1427,7 @@ def world_next_round() -> dict:
     return {"ok": True, "badge": badge, "state": world_state()}
 
 
-def world_dev(action: str) -> dict:
+def world_dev(action: str, code: str = "") -> dict:
     """관리자(마스터) 테스트 모드: 별/배지 추가, 거의 완성, 초기화."""
     act = str(action or "").strip().lower()
     cat = _world_catalog()
@@ -1433,7 +1439,13 @@ def world_dev(action: str) -> dict:
     elif act == "stars100":
         _earn_once(w, f"dev:100:{time.time_ns()}", 100)
     elif act == "badge":
-        w["badges"].append({"r": len(w["badges"]) + 1, "d": _nowdt().strftime("%Y.%m.%d")})
+        picks = ["KOR", "USA", "ESP", "FRA", "BRA", "JPN", "GBR", "AUS"]
+        cid = str(code or "").strip().upper()
+        if not cid or cid not in cat["by_id"]:
+            cid = picks[len(w["badges"]) % len(picks)]
+            if cid not in cat["by_id"]:
+                cid = str(cat["countries"][0]["id"])
+        w["badges"].append({"r": len(w["badges"]) + 1, "d": _nowdt().strftime("%Y.%m.%d"), "c": cid})
     elif act == "almost":
         target = "KOR" if "KOR" in cat["by_id"] else str(cat["countries"][0]["id"])
         today_s = _today().isoformat()

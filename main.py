@@ -1421,9 +1421,10 @@ def post_world_light(payload: dict):
 
 
 @app.post("/api/world/next-round")
-def post_world_next_round():
+def post_world_next_round(payload: dict | None = Body(default=None)):
+    code = str((payload or {}).get("code") or "").strip().upper()
     try:
-        return prog.world_next_round()
+        return prog.world_next_round(code)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -1431,7 +1432,7 @@ def post_world_next_round():
 @app.post("/api/world/dev")
 def post_world_dev(payload: dict):
     try:
-        return prog.world_dev(str(payload.get("action") or ""))
+        return prog.world_dev(str(payload.get("action") or ""), str(payload.get("code") or ""))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
