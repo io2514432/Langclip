@@ -3893,7 +3893,6 @@ async function submitAuthLogin(e) {
     hideAuthGate();
     show("s-home");
     await enterAppAfterAuth();
-    toast((S.account ? S.account.id : id) + "님으로 시작합니다");
   } catch (ex) {
     if (err) { err.textContent = ex.message || "로그인에 실패했습니다"; err.hidden = false; }
   } finally {

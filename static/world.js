@@ -251,12 +251,12 @@
       }
     }
     const devBtn = $("#btn-map-dev");
-    if (devBtn) devBtn.hidden = false;
     renderBadges();
     let nb = $("#btn-next");
     const done = total > 0 && cnt >= total;
+    if (devBtn) devBtn.hidden = done;
     const helpBtn = $("#btn-map-help");
-    if (helpBtn) helpBtn.hidden = done;
+    if (helpBtn) helpBtn.hidden = false;
     const scr = $("#s-map");
     if (done && !nb && scr) {
       nb = document.createElement("button");
