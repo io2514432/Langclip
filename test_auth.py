@@ -43,6 +43,7 @@ def main_test() -> None:
 
     # 1) PUBLIC_ALLOW 에 인증 라우트가 포함돼야 공개 서버에서도 제거되지 않는다
     for route in [
+        ("POST", "/api/auth/passcode"),
         ("GET", "/api/auth/me"),
         ("POST", "/api/auth/login"),
         ("POST", "/api/auth/lang"),
@@ -129,6 +130,39 @@ def main_test() -> None:
     assert "faith" in en_answers and "corazón" not in en_answers, rev_en
     assert rev_es["cards"][0]["cloze"] == "Dios mira tu ____", rev_es["cards"][0]
     print("  ✓ 계정별 학습 언어 저장 · 악센트 단어 북마크 · 언어별 필터링 확인")
+
+    # 8) 공개 모드 전체 비밀번호(mt2819) 게이트 · 재접속 초기화 · 기존 아이디 유지 검증
+    prev_pub = main.PUBLIC
+    main.PUBLIC = True
+    try:
+        cp = TestClient(main.app)
+        h0 = cp.get("/api/health?boot=1")
+        assert h0.status_code == 200 and h0.json()["passcode_required"] is True, h0.json()
+        assert cp.get("/api/videos").status_code == 401
+        assert cp.get("/api/auth/me").status_code == 401
+
+        bad = cp.post("/api/auth/passcode", json={"passcode": "wrong"})
+        assert bad.status_code == 401
+
+        ok = cp.post("/api/auth/passcode", json={"passcode": main.SITE_PASSCODE})
+        assert ok.status_code == 200 and ok.json()["ok"] is True
+        assert cp.get("/api/videos").status_code == 200
+        me_new = cp.get("/api/auth/me").json()
+        assert me_new["logged_in"] is False and me_new["required"] is True
+
+        # 신규 아이디 로그인 후 재접속(/api/health?boot=1) 시 비밀번호는 다시 요구하되 아이디는 유지
+        cp.post("/api/auth/login", json={"id": "Grace"}).raise_for_status()
+        h1 = cp.get("/api/health?boot=1")
+        assert h1.status_code == 200 and h1.json()["passcode_required"] is True
+        assert cp.get("/api/auth/me").status_code == 401
+
+        ok2 = cp.post("/api/auth/passcode", json={"passcode": main.SITE_PASSCODE})
+        assert ok2.status_code == 200
+        me_back = cp.get("/api/auth/me").json()
+        assert me_back["logged_in"] is True and me_back["account"]["id"] == "Grace", me_back
+        print("  ✓ 전체 비밀번호(mt2819) 게이트 · 재실행 재인증 · 기존 아이디 유지 확인")
+    finally:
+        main.PUBLIC = prev_pub
 
 
 if __name__ == "__main__":

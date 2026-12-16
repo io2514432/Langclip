@@ -54,6 +54,9 @@ import autosync
 APP_MODE = os.getenv("APP_MODE", "admin").strip().lower()
 PUBLIC = APP_MODE == "public"
 COOKIE = "langclip_uid"
+PASS_COOKIE = "langclip_pass"
+SITE_PASSCODE = os.getenv("SITE_PASSCODE", "mt2819").strip()
+_PASSCODE_EXEMPT = {"/api/health", "/api/auth/passcode", "/api/client_log"}
 ACCOUNTS_DB = DATA / "accounts.json"
 _ACCTS_LOCK = threading.Lock()
 _ACCT_RE = re.compile(r"^[0-9A-Za-z가-힣._-]{2,24}$")
@@ -122,6 +125,19 @@ def _auth_required(request: Request) -> bool:
     return PUBLIC or (bool(ADMIN_TOKEN) and not is_admin(request))
 
 
+def _passcode_token() -> str:
+    return hashlib.sha256(f"langclip-pass-v1:{SITE_PASSCODE}".encode("utf-8")).hexdigest()
+
+
+def _passcode_required(request: Request) -> bool:
+    return bool(SITE_PASSCODE) and _auth_required(request)
+
+
+def _passcode_ok(request: Request) -> bool:
+    tok = (request.cookies.get(PASS_COOKIE) or "").strip()
+    return bool(tok) and secrets.compare_digest(tok, _passcode_token())
+
+
 if PUBLIC:
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -141,6 +157,12 @@ if PUBLIC:
 @app.middleware("http")
 async def user_profile(request: Request, call_next):
     """요청마다 학습 기록 주인을 정한다. 계정 쿠키가 있으면 우선 적용."""
+    if _passcode_required(request) and request.url.path.startswith("/api/"):
+        if request.url.path not in _PASSCODE_EXEMPT and not _passcode_ok(request):
+            resp = JSONResponse({"ok": False, "error": "passcode_required",
+                                 "detail": "비밀번호를 입력해 주세요"}, status_code=401)
+            resp.headers["X-Langclip-Mode"] = APP_MODE
+            return resp
     raw_uid = _uid_from(request)
     new_uid = ""
     if raw_uid.startswith("a") and _account_for_uid(raw_uid):
@@ -497,13 +519,18 @@ LANGCLIP_BUILD = build.VERSION
 
 
 @app.get("/api/health")
-def health(request: Request):
-    return {"ok": True, "sr": SR, "storage": storage.name,
+def health(request: Request, boot: int = 0):
+    data = {"ok": True, "sr": SR, "storage": storage.name,
             "range": True, "linked_audio": True, "remote_open": True,
             "script_md": True, "version": app.version, "build": LANGCLIP_BUILD,
             "locked": bool(ADMIN_TOKEN) or PUBLIC, "admin": is_admin(request),
+            "passcode_required": _passcode_required(request),
             "mode": APP_MODE, "name": "Langclip",
             "last_errors": logs.recent()}
+    resp = JSONResponse(data)
+    if boot and _passcode_required(request):
+        resp.delete_cookie(PASS_COOKIE, path="/")
+    return resp
 
 
 @app.post("/api/client_log")
@@ -1669,6 +1696,17 @@ def reset_verify(vid: str, request: Request):
 
 
 # ---- 계정 (아이디 기반 사용자 분리) ------------------------------------------
+@app.post("/api/auth/passcode")
+def auth_passcode(payload: dict = Body(...)):
+    code = str(payload.get("passcode") or "").strip()
+    if not SITE_PASSCODE or not code or not secrets.compare_digest(code, SITE_PASSCODE):
+        return JSONResponse({"ok": False, "error": "비밀번호가 올바르지 않습니다",
+                             "detail": "비밀번호가 올바르지 않습니다"}, status_code=401)
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(PASS_COOKIE, _passcode_token(), httponly=True, samesite="lax", path="/")
+    return resp
+
+
 @app.get("/api/auth/me")
 def auth_me(request: Request):
     uid = _uid_from(request)
@@ -1804,6 +1842,7 @@ def get_ranking():
 # ---- 공개 모드: 쓰기 라우트 제거 (등록·삭제·싱크·음원 업로드는 존재하지 않는다)
 PUBLIC_ALLOW = {
     ("GET", "/api/health"),
+    ("POST", "/api/auth/passcode"),
     ("GET", "/api/auth/me"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/lang"),

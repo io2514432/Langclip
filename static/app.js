@@ -254,7 +254,7 @@ async function api(url, opts) {
   const r = await fetch(url, opts);
   if (!r.ok) {
     let m = "HTTP " + r.status;
-    try { const j = await r.json(); m = j.detail || m; } catch { try { m = (await r.text()).slice(0, 160); } catch {} }
+    try { const j = await r.json(); m = j.detail || j.error || m; } catch { try { m = (await r.text()).slice(0, 160); } catch {} }
     throw new Error(m);
   }
   return r.json();
@@ -2847,9 +2847,9 @@ async function loadRanking() {
 
 const MAIN_TABS = ["s-home", "s-list", "s-map", "s-notes", "s-rank"];
 function hasOpenOverlay() {
-  const ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"),
+  const pg = $("#pass-gate"), ag = $("#auth-gate"), ob = $("#ob"), ce = $("#cele"), tc = $("#tcele"),
     tp = document.getElementById("test-pop"), vg = document.getElementById("vocab-guide");
-  return (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)
+  return (pg && !pg.hidden) || (ag && !ag.hidden) || (ob && !ob.hidden) || (ce && !ce.hidden) || (tc && !tc.hidden)
     || (tp && !tp.hidden) || (vg && !vg.hidden)
     || (window.LCWorld && window.LCWorld.hasOverlay())
     || !!document.querySelector(".sheet-wrap:not([hidden])");
@@ -3736,6 +3736,74 @@ document.addEventListener("click", async (e) => {
   } finally { b.disabled = false; }
 }, true);
 /* ================= 계정 로그인 · 부트 ================= */
+function showPassGate() {
+  const gate = $("#pass-gate");
+  if (!gate) return;
+  const err = $("#pass-err");
+  if (err) { err.hidden = true; err.textContent = ""; }
+  gate.hidden = false;
+  const inp = $("#pass-input");
+  if (inp) {
+    inp.value = "";
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+  }
+}
+
+function hidePassGate() {
+  const gate = $("#pass-gate");
+  if (gate) gate.hidden = true;
+}
+
+async function continueAfterPasscode() {
+  try {
+    const me = await api("/api/auth/me");
+    S.account = me.account || null;
+    S.authRequired = !!me.required;
+    if (S.account && S.account.lang) {
+      try {
+        localStorage.setItem(acctPrefix() + "lc_lang", S.account.lang);
+        localStorage.setItem("lc_lang", S.account.lang);
+      } catch (e2) {}
+    }
+  } catch {
+    S.account = null;
+    S.authRequired = false;
+  }
+
+  if (S.authRequired && !S.account) {
+    renderSettings();
+    showAuthGate(false);
+  } else {
+    show("s-home");
+    await enterAppAfterAuth();
+  }
+}
+
+async function submitPasscode(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const inp = $("#pass-input");
+  const btn = $("#pass-submit");
+  const err = $("#pass-err");
+  const passcode = (inp ? inp.value : "").trim();
+  if (!passcode) {
+    if (err) { err.textContent = "비밀번호를 입력해 주세요"; err.hidden = false; }
+    if (inp) inp.focus();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (err) err.hidden = true;
+  try {
+    await jsonPost("/api/auth/passcode", { passcode });
+    hidePassGate();
+    await continueAfterPasscode();
+  } catch (ex) {
+    if (err) { err.textContent = ex.message || "비밀번호가 올바르지 않습니다"; err.hidden = false; }
+    if (inp) { inp.focus(); try { inp.select(); } catch (e2) {} }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function showAuthGate(allowCancel) {
   const gate = $("#auth-gate");
   if (!gate) return;
@@ -3774,6 +3842,8 @@ function waitFocusImage(timeoutMs = 500) {
 }
 
 function maybeShowOnboarding() {
+  const pg = $("#pass-gate");
+  if (pg && !pg.hidden) return;
   const gate = $("#auth-gate");
   if (gate && !gate.hidden) return;
   try {
@@ -3851,9 +3921,10 @@ async function logoutAccount() {
 (async function boot() {
   try {
     try {
-      const h = await api("/api/health");
+      const h = await api("/api/health?boot=1");
       S.admin = h.admin === true || (!h.locked && h.mode !== "public");
-    } catch { S.admin = true; }
+      S.passRequired = !!h.passcode_required;
+    } catch { S.admin = true; S.passRequired = false; }
     const railNudge = $("#btn-nudge");
     if (railNudge) railNudge.hidden = !S.admin;
     const railPh = $("#btn-phrase");
@@ -3863,32 +3934,18 @@ async function logoutAccount() {
     }
     bind();
     document.body.classList.toggle("tab-home", !!($("#s-home") && $("#s-home").classList.contains("is-active")));
+    const passForm = $("#pass-form");
+    if (passForm) passForm.onsubmit = submitPasscode;
     const authForm = $("#auth-form");
     if (authForm) authForm.onsubmit = submitAuthLogin;
     const authCancel = $("#auth-cancel");
     if (authCancel) authCancel.onclick = hideAuthGate;
 
-    try {
-      const me = await api("/api/auth/me");
-      S.account = me.account || null;
-      S.authRequired = !!me.required;
-      if (S.account && S.account.lang) {
-        try {
-          localStorage.setItem(acctPrefix() + "lc_lang", S.account.lang);
-          localStorage.setItem("lc_lang", S.account.lang);
-        } catch (e2) {}
-      }
-    } catch {
-      S.account = null;
-      S.authRequired = false;
+    if (S.passRequired) {
+      showPassGate();
+      return;
     }
-
-    if (S.authRequired && !S.account) {
-      renderSettings();
-      showAuthGate(false);
-    } else {
-      await enterAppAfterAuth();
-    }
+    await continueAfterPasscode();
   } finally {
     window.__lcReady = true;
   }
@@ -4144,6 +4201,8 @@ stopAudioBar = function () {
   else setTimeout(wire, 40);
 
   window.__langclipBack = function () {
+    const pgate = $("#pass-gate");
+    if (pgate && !pgate.hidden) return false;
     const gate = $("#auth-gate");
     if (gate && !gate.hidden) {
       const cancel = $("#auth-cancel");

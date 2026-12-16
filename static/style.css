@@ -2330,6 +2330,7 @@ body.tab-home #head-streak{display:none!important}
 .auth-gate{position:fixed;inset:0;z-index:9000;background:#fff;display:grid;place-items:center;
   padding:24px 24px calc(24px + env(safe-area-inset-bottom,0px))}
 .auth-gate[hidden]{display:none !important}
+#pass-gate{z-index:9050}
 .auth-card{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;text-align:center}
 .auth-mark{width:58px;height:58px;margin-bottom:14px}
 .auth-title{margin:0;font-size:26px;font-weight:800;letter-spacing:-.03em;color:#0F172A}
