@@ -657,7 +657,12 @@ function renderDecks() {
   const an = $("#dk-all-n"); if (an) an.textContent = DK.due + "장";
   const as = $("#dk-all-sub");
   if (as) as.textContent = DK.due ? "여러 덱의 카드를 한 번에" : "오늘 복습할 카드가 없어요";
-  const ab = $("#dk-all"); if (ab) ab.classList.toggle("off", !DK.cards.length);
+  const ab = $("#dk-all");
+  if (ab) {
+    const noDue = !DK.due;
+    ab.classList.toggle("off", noDue);
+    ab.disabled = noDue;
+  }
   if (!DK.decks.length) {
     box.innerHTML = `<div class="note-empty"><b>아직 담은 단어가 없어요</b><br />학습 화면에서 단어를 눌러 저장하면 단어장이 만들어집니다.</div>`;
     return;
@@ -892,13 +897,10 @@ function akFinish() {
       </div>
     </div>
     <div class="ak-fin-bar">
-      <button type="button" class="btn primary" id="ak-fin-deck">단어장으로 돌아가기</button>
-      <button type="button" class="btn ghost" id="ak-fin-home">홈으로 가기</button>
+      <button type="button" class="btn primary" id="ak-fin-close">닫기</button>
     </div>`;
-  const d = $("#ak-fin-deck");
-  if (d) d.onclick = () => { refreshReview(); show(DK.vid ? "s-deck" : "s-notes"); };
-  const h = $("#ak-fin-home");
-  if (h) h.onclick = () => { refreshReview(); show("s-home"); loadHome().catch(() => {}); };
+  const cl = $("#ak-fin-close");
+  if (cl) cl.onclick = () => { DK.vid = null; refreshReview(); show("s-notes"); };
 }
 
 function renderNotesScreen() { /* v8.7: Anki 덱 3단계로 대체 */ }
@@ -2562,7 +2564,7 @@ function bind() {
   const bPhs = $("#ph-save");
   if (bPhs) bPhs.onclick = savePhraseNow;
   const bAllDk = $("#dk-all");
-  if (bAllDk) bAllDk.onclick = () => startStudy(DK.cards.filter((c) => c.is_due));
+  if (bAllDk) bAllDk.onclick = () => { if (!DK.due) return; startStudy(DK.cards.filter((c) => c.is_due)); };
   const bDkBack = $("#dk-back");
   if (bDkBack) bDkBack.onclick = () => { refreshReview(); show("s-notes"); };
   const bAkX = $("#ak-x");

@@ -376,11 +376,11 @@ def streak() -> dict:
         n += 1
         cur -= timedelta(days=1)
 
-    monday = today - timedelta(days=today.weekday())
-    labels = ["월", "화", "수", "목", "금", "토", "일"]
+    sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    labels = ["일", "월", "화", "수", "목", "금", "토"]
     week = []
     for i in range(7):
-        d = monday + timedelta(days=i)
+        d = sunday + timedelta(days=i)
         week.append({"label": labels[i], "date": d.isoformat(),
                      "done": d.isoformat() in done, "is_today": d == today,
                      "is_future": d > today})

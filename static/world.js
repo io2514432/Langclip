@@ -30,16 +30,16 @@
     oceania: "#22D3EE",
   };
   const OCEAN_DARK = "#122036";
-  const OCEAN_LIGHT = "#F4FAFF";
+  const OCEAN_LIGHT = "#243B61";
   const LAND_DARK = "#1E293B";
-  const LAND_LIGHT = "#DCE6F0";
+  const LAND_LIGHT = "#334A6E";
   const TOP_H = 56;
   const MAP_GUIDE_KEY = "lc_map_guide_v1";
   const MAP_SORT_LABEL = {
     cont: "대륙별",
     todo: "미완료 우선",
-    cost_asc: "필요 별수 적은 순",
-    cost_desc: "필요 별수 많은 순",
+    cost_desc: "필요한 별 많은 순",
+    cost_asc: "필요한 별 적은 순",
   };
   const TOUR_STEPS = [
     { sel: "#btn-prog", msg: "진행도를 누르면 전체 국가 목록을 보고 원하는 나라를 바로 검색할 수 있어요.", btn: "다음" },
@@ -218,10 +218,7 @@
     const ratio = total > 0 ? Math.min(1, litCount() / total) : 0;
     const ocean = mix(OCEAN_DARK, OCEAN_LIGHT, ratio);
     const scr = $("#s-map"), wrap = $("#map-wrap");
-    if (scr) {
-      scr.style.backgroundColor = ocean;
-      scr.classList.toggle("is-light", ratio >= 0.52);
-    }
+    if (scr) scr.style.backgroundColor = ocean;
     if (wrap) wrap.style.backgroundColor = ocean;
     const landBase = mix(LAND_DARK, LAND_LIGHT, ratio);
     glow.innerHTML = "";

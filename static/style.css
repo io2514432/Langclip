@@ -1713,7 +1713,7 @@ body.study-focus .screens{height:100%}
 /* Level 1 : 덱 목록 */
 .dk-banner{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0 16px;padding:15px 16px;
   border:0;border-radius:14px;background:#0085FF;color:#fff;font-family:inherit;text-align:left;cursor:pointer}
-.dk-banner.off{background:#DCE9F6;cursor:default}
+.dk-banner.off,.dk-banner:disabled{background:#E2E8F0;color:#94A3B8;cursor:default;pointer-events:none}
 .dk-b-tx{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
 .dk-b-tx b{font-size:14px;font-weight:850;letter-spacing:-.02em}
 .dk-b-tx em{font-style:normal;font-size:11px;opacity:.82}
@@ -1894,7 +1894,7 @@ body.study-focus .screens{height:100%}
 
 /* ---- 학습 카드 완료 화면 : 박스 해체 · 버튼 하단 고정 ---- */
 .ak-card.done{background:none;border:0;padding:0;animation:none;text-align:center}
-#s-study.is-done .ak-bar,#s-study.is-done .ak-snd{display:none!important}
+#s-study.is-done .ak-bar,#s-study.is-done .ak-snd,#s-study.is-done .ak-x{display:none!important}
 #s-study.is-done .ak-wrap{align-items:flex-start;padding:34px 22px 132px}
 .ak-fin{padding-top:6px}
 .ak-fin-t{font-size:13px;font-weight:800;color:var(--ink-3);letter-spacing:-.01em}
@@ -2726,7 +2726,7 @@ body{
 /* ================= v8.14.66 · 북마크 완료 정렬 · 고급 단계별 테스트 · 영상 수정 · 목록 개수 ================= */
 .ak-top{position:relative;justify-content:space-between;min-height:48px}
 .ak-i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;pointer-events:none}
-.ak-fin-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;
+.ak-fin-bar{display:grid;grid-template-columns:1fr;gap:10px;
   padding:12px 18px calc(18px + env(safe-area-inset-bottom,0px));background:#F7FAFD}
 .ak-fin-bar .btn{width:100%;height:48px;min-height:48px;margin:0;padding:0 12px;border-radius:13px;
   font-size:14px;font-weight:750;letter-spacing:-.01em;background-image:none !important;box-shadow:none !important}
@@ -2788,7 +2788,7 @@ body{
 #sheet-sort .sort-ck,#sh-map-sort .sort-ck{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center}
 #sheet-sort .sort-opt.on .sort-ck::after,#sh-map-sort .sort-opt.on .sort-ck::after{content:"✓";font-style:normal;font-size:13px;font-weight:900;color:var(--brand,#0095F6)}
 #sh-map-sort{z-index:45}
-#sh-map-sort .sheet,#sh-stars .sheet{padding-top:20px}
+#sh-country .sheet,#sh-list .sheet,#sh-map-sort .sheet,#sh-map-dev .sheet,#sh-stars .sheet,#sh-badge-pick .sheet{padding-top:20px}
 
 .dk-sec{display:flex;align-items:center;justify-content:space-between}
 .dk-help-btn{border:0;background:none;padding:2px 0;font-family:inherit;font-size:12.5px;
@@ -2949,18 +2949,6 @@ body.tab-settings .screens{height:100%}
 .cs-btns .btn.ghost{background-color:#F1F5F9;color:#334155}
 .cs-btns .btn.ghost:active{background-color:#E2E8F0}
 .cs-btns .btn:disabled{background-color:#E2E8F0;color:#94A3B8}
-
-#s-map.is-light .map-top{background:rgba(244,250,255,.88);border-bottom-color:rgba(15,23,42,.08)}
-#s-map.is-light .mt-prog b,#s-map.is-light .mt-round,#s-map.is-light .mt-star b{color:#0F172A}
-#s-map.is-light .map-help-btn,#s-map.is-light .mt-dev{color:#64748B}
-#s-map.is-light .map-help-btn:active,#s-map.is-light .mt-dev:active{color:#0F172A}
-#s-map.is-light .zoom{background:rgba(255,255,255,.92);border-color:#DCEDFB}
-#s-map.is-light .zoom button{color:#334155}
-#s-map.is-light .zoom button+button{border-top-color:#EAF4FD}
-#s-map.is-light .mbadge{border-color:#CBD5E1}
-#s-map.is-light .land{stroke:#CBD5E1}
-#s-map.is-light .land.lit{stroke:rgba(255,255,255,.85)}
-#s-map.is-light .land.sel{stroke:#0F172A}
 
 .sheet.map-ls-sheet{height:78%;display:flex;flex-direction:column;overflow:hidden}
 .ls-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
