@@ -516,22 +516,20 @@ async function loadHome() {
 }
 
 function checkCelebrate() {
-  const f = S.progress && S.progress.focus;
-  if (!f) return;
-  const st1 = !!(f.stage1 || (f.stage && f.stage.stage1));
-  const done = !!f.complete;
-  if (!st1 && !done) return;
-  const lvl = done ? "gold" : "silver";
-  const key = acctPrefix() + "lc_cele:" + new Date().toISOString().slice(0, 10) + ":" + lvl;
+  const p = S.progress;
+  if (!p) return;
+  const f = p.focus;
+  const st1 = !!((p.streak && p.streak.today_done) || (f && (f.stage1 || (f.stage && f.stage.stage1))));
+  if (!st1) return;
+  const day = typeof localTodayKey === "function" ? localTodayKey() : new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const key = acctPrefix() + "lc_cele:" + day;
   try { if (localStorage.getItem(key)) return; } catch {}
-  const days = (S.progress.streak && S.progress.streak.days) || 1;
+  const days = (p.streak && p.streak.days) || 1;
   const box = $("#cele");
   if (!box) return;
   $("#cele-n").textContent = days;
-  $("#cele-flame").className = "cele-flame " + lvl;
-  $("#cele-msg").innerHTML = done
-    ? "모든 문장을 완벽하게 익혔어요.<br>내일도 아니모!"
-    : "오늘 학습을 완료했어요.<br>내일도 아니모!";
+  $("#cele-flame").className = "cele-flame silver";
+  $("#cele-msg").innerHTML = "오늘 학습을 완료했어요.<br>내일도 아니모!";
   $("#cele-cta").textContent = "확인";
   $("#cele-cta").dataset.kind = "close";
   box.hidden = false;
