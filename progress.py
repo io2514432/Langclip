@@ -416,34 +416,86 @@ def _has_any_medal(vid: str) -> bool:
 
 
 # ---------------------------------------------------------------- 현황
+DAILY_PICKS = "daily_picks.json"
+
+
+def _pick_daily_video(videos: dict, lang: str, today_d: date) -> dict:
+    """전원 동일 + 기아 방지 일일 추천 영상 선택 (data/daily_picks.json 저장)."""
+    lang_key = (lang or "all").strip().lower() or "all"
+    today = today_d.isoformat()
+    path = DATA / DAILY_PICKS
+    all_state = _load(path, {})
+    if not isinstance(all_state, dict):
+        all_state = {}
+    st = all_state.get(lang_key)
+    if not isinstance(st, dict):
+        st = {}
+    if st.get("today") == today and st.get("today_vid") in videos:
+        return videos[st["today_vid"]]
+
+    vids = sorted(videos.keys())
+    vid_set = set(vids)
+    round_shown = [x for x in (st.get("round_shown") or []) if x in vid_set]
+    last_shown = {k: v for k, v in (st.get("last_shown") or {}).items() if k in vid_set}
+    first_seen = {k: v for k, v in (st.get("first_seen") or {}).items() if k in vid_set}
+    for v in vids:
+        first_seen.setdefault(v, today)
+
+    shown_set = set(round_shown)
+    remaining = [v for v in vids if v not in shown_set]
+    if not remaining:
+        round_shown = []
+        remaining = list(vids)
+
+    last_vid = str(st.get("last_vid") or "")
+    if len(remaining) > 1 and last_vid in remaining:
+        candidates = [v for v in remaining if v != last_vid]
+    else:
+        candidates = list(remaining)
+
+    def _age_days(vid: str) -> int:
+        ref = last_shown.get(vid) or first_seen.get(vid) or today
+        try:
+            return max(0, (today_d - date.fromisoformat(str(ref))).days)
+        except Exception:
+            return 0
+
+    def _tie_key(vid: str) -> int:
+        h = hashlib.sha256(f"langclip-daily-v2:{lang_key}:{today}:{len(round_shown)}:{vid}".encode("utf-8")).digest()
+        return int.from_bytes(h[:8], "big")
+
+    n_v = len(vids)
+    overdue = [v for v in candidates if _age_days(v) >= n_v]
+    if overdue:
+        chosen = max(overdue, key=lambda v: (_age_days(v), -_tie_key(v)))
+    else:
+        chosen = min(candidates, key=_tie_key)
+
+    if chosen not in round_shown:
+        round_shown.append(chosen)
+    last_shown[chosen] = today
+    all_state[lang_key] = {
+        "today": today,
+        "today_vid": chosen,
+        "last_vid": chosen,
+        "round_shown": round_shown,
+        "last_shown": last_shown,
+        "first_seen": first_seen,
+    }
+    try:
+        _save(path, all_state)
+    except Exception as _e:
+        logs.log_err("srv:daily_picks", _e)
+    return videos[chosen]
+
+
 def today_focus(videos: dict, lang: str = "") -> dict | None:
     if not videos:
         return None
     today_d = _today()
     today = today_d.isoformat()
     last_today = attempts(today)
-    picked = None
-    pinned = [v for v in videos.values() if v.get("pick")]
-    if pinned:
-        open_p = [v for v in pinned if not _has_any_medal(v["id"])]
-        if open_p:
-            picked = open_p[0]
-    if picked is None:
-        vids = sorted(videos.keys())
-        n_v = len(vids)
-        day_num = max(0, (today_d - date(2025, 1, 1)).days)
-        cycle = day_num // n_v
-        pos = day_num % n_v
-        seed_bytes = hashlib.sha256(f"langclip-daily:{lang or 'all'}:{cycle}".encode("utf-8")).digest()
-        order = vids[:]
-        random.Random(int.from_bytes(seed_bytes[:8], "big")).shuffle(order)
-        for off in range(n_v):
-            cand = order[(pos + off) % n_v]
-            if not _has_any_medal(cand):
-                picked = videos[cand]
-                break
-        if picked is None:
-            picked = videos[order[pos]]
+    picked = _pick_daily_video(videos, lang, today_d)
     n = len(picked.get("segs", []))
     n_today = len({r.get("idx") for r in last_today if r.get("vid") == picked["id"]})
     return {"id": picked["id"], "title": picked.get("title", ""),
@@ -1020,6 +1072,33 @@ def purge_video(vid: str) -> dict:
             vv = _load(f, {})
             if isinstance(vv, dict) and vid in vv:
                 vv.pop(vid, None); stat["verify"] += 1; _save(f, vv)
+    dp_path = DATA / DAILY_PICKS
+    if dp_path.exists():
+        dp = _load(dp_path, {})
+        if isinstance(dp, dict):
+            changed = False
+            for st in dp.values():
+                if not isinstance(st, dict):
+                    continue
+                if isinstance(st.get("round_shown"), list) and vid in st["round_shown"]:
+                    st["round_shown"] = [x for x in st["round_shown"] if x != vid]
+                    changed = True
+                for mp_k in ("last_shown", "first_seen"):
+                    mp = st.get(mp_k)
+                    if isinstance(mp, dict) and vid in mp:
+                        mp.pop(vid, None)
+                        changed = True
+                if st.get("today_vid") == vid:
+                    st["today_vid"] = ""
+                    changed = True
+                if st.get("last_vid") == vid:
+                    st["last_vid"] = ""
+                    changed = True
+            if changed:
+                try:
+                    _save(dp_path, dp)
+                except Exception as _e:
+                    logs.log_err("srv:purge_daily_picks", _e)
     return stat
 
 # ---------------------------------------------------------------- 2단계 완료

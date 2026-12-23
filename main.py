@@ -236,8 +236,17 @@ def db() -> dict:
     if "videos" in raw or "audios" in raw:
         raw.setdefault("videos", {})
         raw.setdefault("audios", {})
-        return raw
-    return {"videos": raw, "audios": {}}          # 구버전 마이그레이션
+    else:
+        raw = {"videos": raw, "audios": {}}          # 구버전 마이그레이션
+    if any(isinstance(v, dict) and "pick" in v for v in raw["videos"].values()):
+        for v in raw["videos"].values():
+            if isinstance(v, dict):
+                v.pop("pick", None)
+        try:
+            save_db(raw)
+        except Exception as _e:
+            logs.log_err("srv:db_clear_pick", _e)
+    return raw
 
 
 def save_db(d: dict) -> None:
@@ -492,7 +501,7 @@ def video_public(v: dict, d: dict) -> dict:
             "langs": v.get("langs") or [v.get("lang") or "en"],
             "stage": st, "stage1": st["stage1"],
             "medals": prog.medals(v["id"]),
-            "verify": prog.verify_of(v["id"]), "pick": bool(v.get("pick")),
+            "verify": prog.verify_of(v["id"]),
             "phrases_text": phrases_text_of(v)}
 
 
@@ -708,23 +717,6 @@ def video_feats(vid: str):
         logs.log_err("api:feats", ex)
         raise HTTPException(500, "feature build failed")
 
-
-@app.patch("/api/videos/{vid}/pick")
-async def set_pick(vid: str, request: Request):
-    """오늘의 학습에 띄울 영상 지정/해제 (관리자 전용)."""
-    require_admin(request)
-    try:
-        body = await request.json()
-    except Exception as ex:
-        logs.log_err("api:set_pick", ex, "bad json")
-        body = {}
-    d = db()
-    v = d["videos"].get(vid)
-    if not v:
-        raise HTTPException(404, "video not found")
-    v["pick"] = bool(body.get("pick"))
-    save_db(d)
-    return {"ok": True, "pick": v["pick"]}
 
 @app.delete("/api/videos/{vid}")
 def del_video(vid: str, request: Request):

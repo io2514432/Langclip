@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -133,37 +133,75 @@ def main_test() -> None:
     paul_cached = next(x for x in j_cached["stars"] if x["id"] == "Paul")
     assert paul_cached["value"] == 0, paul_cached
 
-    # 일일 자동 오늘의 영상 순환: 같은 날 동일 추천, 메달 획득 영상은 건너뜀, 관리자 pick 우선
+    # 일일 자동 오늘의 영상 순환: 전원 동일, 당일 고정, 라운드 완주 보장(기아 방지), 연속 중복 방지, pick API 제거
     vids_en = {
         "va": {"id": "va", "yt": "y1", "title": "A", "title_ko": "가", "lang": "en", "segs": [{"i": 0, "en": "Hi", "ko": "안녕"}]},
         "vb": {"id": "vb", "yt": "y2", "title": "B", "title_ko": "나", "lang": "en", "segs": [{"i": 0, "en": "Go", "ko": "가자"}]},
     }
-    tok = prog._UID.set(uid3)  # Paul: 메달 없음
+    tok = prog._UID.set(uid3)  # Paul
     try:
         f_paul_1 = prog.today_focus(vids_en, lang="en")
     finally:
         prog._UID.reset(tok)
     c4 = TestClient(main.app)
     uid4 = c4.post("/api/auth/login", json={"id": "John"}).json()["account"]["uid"]
-    tok = prog._UID.set(uid4)  # John: 메달 없음 -> Paul과 같은 영상 추천
+    tok = prog._UID.set(uid4)  # John -> Paul과 같은 영상 추천
     try:
         f_john = prog.today_focus(vids_en, lang="en")
         assert f_john["id"] == f_paul_1["id"] and f_john["title_ko"] == vids_en[f_john["id"]]["title_ko"], (f_john, f_paul_1)
-        # John이 오늘 추천된 영상의 동메달을 따면 다른 영상으로 자동 전환
+        # John이 오늘 추천된 영상을 통과해도 동일한 영상이 유지됨
         prog.record_verify(f_john["id"], {"passed": True, "score": 90, "stages": {"beginner": {"passed": True, "score": 90}}})
         f_john_after = prog.today_focus(vids_en, lang="en")
-        assert f_john_after["id"] != f_john["id"], (f_john, f_john_after)
-        # 관리자 pick 지정 시: 아직 메달 없는 사용자에게는 pick 영상 우선
-        other_id = f_john_after["id"]
+        assert f_john_after["id"] == f_john["id"], (f_john, f_john_after)
+        # 당일 중 새 영상이 추가되거나 기존에 pick 플래그가 있어도 오늘 추천은 고정
+        other_id = "vb" if f_john["id"] == "va" else "va"
         vids_en[other_id]["pick"] = True
+        vids_en["vc"] = {"id": "vc", "yt": "y3", "title": "C", "title_ko": "다", "lang": "en", "segs": [{"i": 0, "en": "Run", "ko": "뛰어"}]}
+        f_john_same = prog.today_focus(vids_en, lang="en")
+        assert f_john_same["id"] == f_john["id"], (f_john_same, f_john)
     finally:
         prog._UID.reset(tok)
-    tok = prog._UID.set(uid3)
+
+    # 관리자 pick API 제거 확인 (404 또는 405)
+    assert c4.patch("/api/videos/va/pick", json={"pick": True}).status_code in (404, 405)
+
+    # 라운드 완주 보장 + 연속 중복 방지 + 중도 추가 영상 기아 방지 검증
+    orig_today = prog._today
     try:
-        f_paul_pick = prog.today_focus(vids_en, lang="en")
-        assert f_paul_pick["id"] == other_id, (f_paul_pick, other_id)
+        sim_vids = {
+            f"sv{i}": {"id": f"sv{i}", "yt": f"yt{i}", "title": f"T{i}", "lang": "fr", "segs": [{"i": 0, "en": "x", "ko": "y"}]}
+            for i in range(4)
+        }
+        base_d = date(2026, 1, 1)
+        seen_r1 = []
+        for k in range(4):
+            prog._today = lambda d=base_d + timedelta(days=k): d
+            seen_r1.append(prog.today_focus(sim_vids, lang="fr")["id"])
+        assert set(seen_r1) == set(sim_vids.keys()) and len(seen_r1) == 4, seen_r1
+        # 다음 라운드 첫날은 전날 영상과 중복되지 않음
+        prog._today = lambda d=base_d + timedelta(days=4): d
+        day5 = prog.today_focus(sim_vids, lang="fr")["id"]
+        assert day5 != seen_r1[-1], (seen_r1[-1], day5)
+        # 이후 계속 새 영상을 추가해도 모든 영상이 누락 없이 순환
+        last_seen = day5
+        added_ids = []
+        for k in range(5, 25):
+            if k % 3 == 0:
+                nid = f"new{k}"
+                sim_vids[nid] = {"id": nid, "yt": f"yn{k}", "title": f"N{k}", "lang": "fr", "segs": [{"i": 0, "en": "x", "ko": "y"}]}
+                added_ids.append(nid)
+            prog._today = lambda d=base_d + timedelta(days=k): d
+            cur_pick = prog.today_focus(sim_vids, lang="fr")["id"]
+            assert cur_pick != last_seen, (k, cur_pick, last_seen)
+            last_seen = cur_pick
+        dp = prog._load(prog.DATA / prog.DAILY_PICKS, {})["fr"]
+        assert dp["last_shown"].get("new6"), dp
+        # 영상 삭제(purge_video) 시 daily_picks 상태 정리 확인
+        prog.purge_video(last_seen)
+        dp2 = prog._load(prog.DATA / prog.DAILY_PICKS, {})["fr"]
+        assert last_seen not in dp2["round_shown"] and last_seen not in dp2["last_shown"] and dp2["today_vid"] == "", dp2
     finally:
-        prog._UID.reset(tok)
+        prog._today = orig_today
 
     print("  ✓ 테스트 통과 시 일일연속 미인정 · 섀도잉 3문장 목표 · 역대 최고 연속학습 랭킹 · 일일 추천 검증 통과")
     print("\n모든 랭킹 검증 통과")
