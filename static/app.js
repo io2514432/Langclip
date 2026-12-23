@@ -160,12 +160,20 @@ function renderSettings() {
         html: `학습 언어를 <b>${esc(name)}</b>로 변경하시겠습니까?<br />선택한 언어에 해당하는 영상만 표시됩니다.`,
         cancelText: "취소",
         okText: "변경",
-        onOk: () => {
+        onOk: async () => {
+          showSplash();
           setLearnLang(code);
+          if (S.account) {
+            S.account.lang = code;
+            jsonPost("/api/auth/lang", { lang: code }).catch(() => {});
+          }
+          show("s-home");
           renderSettings();
           renderVideos();
-          loadHome();
+          await loadHome();
+          await waitFocusImage(500);
           reloadNotes();
+          await hideSplash();
         },
       });
     };
@@ -2729,30 +2737,33 @@ function bind() {
 
   document.addEventListener("keydown", (e) => {
     const isSpace = e.key === " " || e.code === "Space";
+    const isEnter = e.key === "Enter";
     const inField = e.target && e.target.matches && e.target.matches("input,textarea,select,[contenteditable]");
-    if (isSpace && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if ((isSpace || isEnter) && !e.repeat && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const sy = $("#s-sync");
       if (sy && sy.classList.contains("is-active")) return;
       const tc = $("#tcele");
       if (tc && !tc.hidden) { e.preventDefault(); $("#tcele-cta").click(); return; }
       const ce = $("#cele");
-      if (ce && !ce.hidden) { e.preventDefault(); $("#cele-cta").click(); return; }
+      if (isSpace && ce && !ce.hidden) { e.preventDefault(); $("#cele-cta").click(); return; }
       const vg = $("#vocab-guide");
-      if (vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
+      if (isSpace && vg && !vg.hidden) { e.preventDefault(); closeVocabGuide(); return; }
       const mg = $("#map-guide");
-      if (mg && !mg.hidden) { e.preventDefault(); if (window.LCWorld) window.LCWorld.closeGuide(); return; }
+      if (isSpace && mg && !mg.hidden) { e.preventDefault(); if (window.LCWorld) window.LCWorld.closeGuide(); return; }
       const ob = $("#ob");
-      if (ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
+      if (isSpace && ob && !ob.hidden) { e.preventDefault(); $("#ob-cta").click(); return; }
       const ag = $("#auth-gate");
       if ((ag && !ag.hidden) || document.querySelector(".sheet-wrap:not([hidden])")) return;
       const tp = document.getElementById("test-pop");
-      if (tp && !tp.hidden) { e.preventDefault(); const okb = document.getElementById("tpop-ok"); if (okb) okb.click(); return; }
+      if (isSpace && tp && !tp.hidden) { e.preventDefault(); const okb = document.getElementById("tpop-ok"); if (okb) okb.click(); return; }
       if ($("#s-verify").classList.contains("is-active")) {
-        if (inField && !e.target.disabled) return;
         if (TQ.on && TQ.phase === "check") { e.preventDefault(); tqNext(); return; }
-        if (TQ.on && TQ.phase === "q") { e.preventDefault(); tqCheck(); return; }
+        if (TQ.on && TQ.phase === "q") {
+          if (isEnter && !e.shiftKey) { e.preventDefault(); tqCheck(); return; }
+          if (isSpace && !(inField && !e.target.disabled)) { e.preventDefault(); tqCheck(); return; }
+        }
       }
-      if ($("#s-study").classList.contains("is-active")) {
+      if (isSpace && $("#s-study").classList.contains("is-active")) {
         if (!AK.flip) { e.preventDefault(); akFlip(); return; }
       }
     }
@@ -3451,7 +3462,10 @@ function tqBindBody() {
         tqClearWarn();
       };
       inp.onkeydown = (e) => {
-        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); tqCheck(); }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault(); e.stopPropagation();
+          if (TQ.phase === "check") tqNext(); else tqCheck();
+        }
       };
     }
     return;
@@ -3464,7 +3478,11 @@ function tqBindBody() {
       tqClearWarn();
     };
     el.onkeydown = (e) => {
-      if (e.key === "Enter") { e.preventDefault(); tqCheck(); return; }
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault(); e.stopPropagation();
+        if (TQ.phase === "check") tqNext(); else tqCheck();
+        return;
+      }
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         TQ.item.vals[el.dataset.b] = el.value;
