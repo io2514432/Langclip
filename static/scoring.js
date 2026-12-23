@@ -968,7 +968,7 @@ function renderVerifyResult() {
         const ko = (segs[x.i] && segs[x.i].ko) || "";
         return `
         <div class="tq-line">
-          <span class="tq-mark${x.lost ? " no" : ""}">${x.lost ? "!" : "\u2713"}</span>
+          <span class="tq-mark${x.lost ? " no" : ""}">${x.lost ? "\u2715" : "\u2713"}</span>
           <span class="tq-line-b">
             ${ko ? `<span>${esc(ko)}</span>` : ""}
             <div class="tq-line-en">${recallLineHtml(ln.ans)}</div>

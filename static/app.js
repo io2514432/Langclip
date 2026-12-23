@@ -2757,7 +2757,12 @@ function bind() {
       const tp = document.getElementById("test-pop");
       if (isSpace && tp && !tp.hidden) { e.preventDefault(); const okb = document.getElementById("tpop-ok"); if (okb) okb.click(); return; }
       if ($("#s-verify").classList.contains("is-active")) {
-        if (TQ.on && TQ.phase === "check") { e.preventDefault(); tqNext(); return; }
+        if (TQ.on && TQ.phase === "check") {
+          e.preventDefault();
+          if (Date.now() - (TQ.checkedAt || 0) < 200) return;
+          tqNext();
+          return;
+        }
         if (TQ.on && TQ.phase === "q") {
           if (isEnter && !e.shiftKey) { e.preventDefault(); tqCheck(); return; }
           if (isSpace && !(inField && !e.target.disabled)) { e.preventDefault(); tqCheck(); return; }
@@ -2997,7 +3002,7 @@ window.attachAddAudio = attachAddAudio;
 
 
 /* ================= v8.4 · 3단계 테스트 ================= */
-const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false, warnTimer: 0, timer: 0, endAt: 0, timedOut: false };
+const TQ = { on: false, mode: "beginner", idx: 0, phase: "q", res: [], item: null, n: 0, revealed: false, warnTimer: 0, timer: 0, endAt: 0, timedOut: false, checkedAt: 0 };
 const TQ_NAME = { beginner: "초급 테스트", inter: "중급 테스트", recall: "고급 테스트" };
 const TQ_LIMIT_MIN = { beginner: 5, inter: 10, recall: 15 };
 const TQ_PASS = 80;
@@ -3485,11 +3490,20 @@ function tqBindBody() {
       }
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat || e.isComposing) return;
+        if (TQ.phase === "check") {
+          if (Date.now() - (TQ.checkedAt || 0) >= 200) tqNext();
+          return;
+        }
         TQ.item.vals[el.dataset.b] = el.value;
+        if (!el.value.trim()) {
+          tqCheck();
+          return;
+        }
         const inputs = Array.from(body.querySelectorAll(".tq-bl"));
         const curIdx = inputs.indexOf(el);
-        const nextEmpty = inputs.slice(curIdx + 1).find((x) => !x.value.trim())
-          || inputs.find((x) => !x.value.trim());
+        const nextEmpty = inputs.slice(curIdx + 1).find((x) => !x.value.trim());
         if (nextEmpty) nextEmpty.focus();
         else tqCheck();
       }
@@ -3527,6 +3541,7 @@ function tqCheck() {
     const cmp = tqRecallCompare(seg.en || seg.text || "", val);
     TQ.item.missSet = cmp.missSet;
     TQ.phase = "check";
+    TQ.checkedAt = Date.now();
     TQ.res.push({
       i: TQ.idx,
       ok: cmp.ok,
@@ -3589,6 +3604,7 @@ function tqCheck() {
     });
   }
   TQ.phase = "check";
+  TQ.checkedAt = Date.now();
   TQ.res.push({
     i: TQ.idx,
     ok,
@@ -3709,7 +3725,7 @@ async function tqResult() {
     </div>
     <div class="tq-lines">
       ${TQ.res.map((r) => `<div class="tq-line">
-        <span class="tq-mark${r.ok ? "" : " no"}">${r.ok ? "\u2713" : "!"}</span>
+        <span class="tq-mark${r.ok ? "" : " no"}">${r.ok ? "\u2713" : "\u2715"}</span>
         <span class="tq-line-b">
           <span>${esc(r.ko || "")}</span>
           <div class="tq-line-en">${tqResLineHtml(r)}</div>
