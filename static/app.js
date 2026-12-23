@@ -2850,6 +2850,7 @@ function bind() {
   };
   $("#btn-result-close").onclick = () => {
     stopMix(); closeWave(true); show("s-play"); startTick();
+    if (typeof resumeAfterShadow === "function") resumeAfterShadow();
     if (S.pendDone) { S.pendDone = false; setTimeout(showDone, 240); }
   };
   $("#wv-cancel").onclick = cancelShadow;
@@ -4216,17 +4217,22 @@ window.LangclipApp = {
 function fitSub() {
   const box = $("#sub-en");
   if (!box) return;
-  const plain = box.dataset.plain || "";
+  const vsub = $("#vsub");
+  const vb = $(".vbottom");
   const st = $("#vstage");
-  const room = Math.max(160, (st ? st.clientHeight : 720) * 0.90);
+  const plain = box.dataset.plain || "";
+  const stageH = st ? st.clientHeight : 720;
+  const chromeH = (vb && vsub) ? Math.max(64, vb.offsetHeight - vsub.offsetHeight) : 76;
+  const room = Math.max(180, Math.floor(stageH * 0.70 - chromeH));
   let fs = plain.length <= 24 ? 31
     : plain.length <= 40 ? 30
     : plain.length <= 60 ? 28
     : plain.length <= 90 ? 26
     : plain.length <= 130 ? 23 : 21;
   box.style.fontSize = fs + "px";
+  const target = vsub || box;
   let guard = 0;
-  while (box.scrollHeight > room && fs > 17 && guard++ < 30) {
+  while (target.scrollHeight > room && fs > 15 && guard++ < 30) {
     fs -= 1;
     box.style.fontSize = fs + "px";
   }
@@ -4490,13 +4496,20 @@ stopAudioBar = function () {
     const sheet = document.querySelector(".sheet-wrap:not([hidden])");
     if (sheet) { sheet.hidden = true; return true; }
     if (typeof SH !== "undefined" && SH.phase && SH.phase !== "idle") {
-      closeWave(true);
+      if (typeof cancelShadow === "function") cancelShadow();
+      else closeWave(true);
       return true;
     }
     const act = document.querySelector(".screen.is-active");
     if (!act || act.id === "s-home") return false;
     if (act.id === "s-verify") { exitVerify(true); return true; }
-    if (act.id === "s-result" || act.id === "s-script") {
+    if (act.id === "s-result") {
+      const rc = $("#btn-result-close");
+      if (rc) rc.click();
+      else show(S.cur ? "s-play" : "s-home");
+      return true;
+    }
+    if (act.id === "s-script") {
       show(S.cur ? "s-play" : "s-home");
       return true;
     }

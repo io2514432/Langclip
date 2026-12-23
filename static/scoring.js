@@ -285,12 +285,36 @@ async function playOriginalSeg(seg, delaySec = 0) {
 }
 
 /* ---------------- 쉐도잉 본체 ---------------- */
+function resumeAfterShadow() {
+  const scr = $("#s-play");
+  if (!scr || !scr.classList.contains("is-active")) return;
+  if (!S.cur || !S.player || !S.ready) return;
+  if (typeof applyPlayRate === "function" && S.rate) applyPlayRate(S.rate);
+  try {
+    const t = S.player.getCurrentTime ? (S.player.getCurrentTime() || 0) : 0;
+    const seg = S.seg;
+    if (seg && t >= seg.start - 0.15 && t < seg.end - 0.15) {
+      S.player.playVideo();
+      if (typeof setPlayBtn === "function") setPlayBtn(true);
+    } else if (typeof playFrom === "function") {
+      playFrom(S.idx);
+    } else {
+      S.player.playVideo();
+      if (typeof setPlayBtn === "function") setPlayBtn(true);
+    }
+  } catch (e) {
+    if (typeof playFrom === "function") playFrom(S.idx);
+  }
+}
+
 function cancelShadow() {
   if (SH.phase === "idle") return;
+  clearTimeout(SH.abortTimer);
   SH.abort = true;
   VF.on = false;
-  closeWave();
-  setTimeout(() => { SH.abort = false; }, 900);
+  closeWave(true);
+  resumeAfterShadow();
+  SH.abortTimer = setTimeout(() => { SH.abort = false; }, 900);
 }
 
 function onShadowBtn() {
@@ -301,6 +325,11 @@ function onShadowBtn() {
 async function startShadow() {
   if (!S.cur || !S.seg) return;
   if (!S.player || !S.ready) return toast("플레이어 준비 중입니다");
+  clearTimeout(SH.abortTimer);
+  SH.abort = false;
+  SH.phase = "load";
+  pausePlayer();
+  if (typeof setPlayBtn === "function") setPlayBtn(false);
   const rate = typeof window.getShadowRate === "function" ? window.getShadowRate() : 1;
   try { if (typeof S.player.setPlaybackRate === "function") S.player.setPlaybackRate(rate); } catch {}
 
@@ -330,6 +359,7 @@ async function startShadow() {
   } else {
     rawRef = refEnvelope(seg.en || seg.text);
   }
+  if (SH.phase !== "load") return;
   SH.ref = padWave(rawRef, SH.segDur, SH.pad, 260);
   drawWave();
 
@@ -1004,7 +1034,7 @@ function syncShadowBtn() {
   if (!b) return;
   var ok = !!(S.cur && S.cur.has_audio !== false);
   b.style.display = ok ? "" : "none";
-  if (!ok && SH.phase !== "idle") { try { cancelShadow(); } catch (e) {} }
+  if (!ok && SH.phase !== "idle") { try { closeWave(true); } catch (e) {} }
 }
 (function () {
   var raw = window.show;

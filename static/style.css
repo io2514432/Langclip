@@ -2991,3 +2991,6 @@ body.tab-settings .screens{height:100%}
   text-underline-offset:3px;cursor:pointer}
 .mdev-reset:active{color:#EF4444}
 .streak-h b .streak-num{color:var(--brand,#0095F6);font-size:inherit;font-weight:inherit;font-family:inherit;letter-spacing:inherit}
+#s-play .vbottom > .vsub{padding:0 58px 0 4px;max-height:none;box-sizing:border-box}
+@media (max-height:740px){#s-play .vbottom > .vsub{padding-right:52px}}
+@media (max-height:640px){#s-play .vbottom > .vsub{padding-right:48px}}
