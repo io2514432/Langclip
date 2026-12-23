@@ -2994,3 +2994,18 @@ body.tab-settings .screens{height:100%}
 #s-play .vbottom > .vsub{padding:0 58px 0 4px;max-height:none;box-sizing:border-box}
 @media (max-height:740px){#s-play .vbottom > .vsub{padding-right:52px}}
 @media (max-height:640px){#s-play .vbottom > .vsub{padding-right:48px}}
+.screen .scroll{touch-action:pan-y}
+#vlist .vrow-wrap{margin-bottom:6px;border-radius:12px}
+#vlist .vrow-wrap .vc-body{padding:7px 10px;gap:9px;align-items:center}
+#vlist .vrow-wrap .vc-body.has-med{padding-bottom:7px}
+#vlist .vrow-wrap .vc-thumb{flex:0 0 44px;width:44px;height:44px;border-radius:8px}
+#vlist .vrow-wrap .vc-main{min-height:44px;justify-content:center}
+#vlist .vrow-wrap .nc-en{display:block;-webkit-line-clamp:unset;-webkit-box-orient:unset;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:13px;line-height:1.28;padding-right:18px}
+#vlist .vrow-wrap .vc-body.has-med .nc-en{padding-right:0}
+#vlist .vrow-wrap .nc-sub{margin-top:1px;font-size:11px;line-height:1.25}
+#vlist .vrow-wrap .nc-meta{padding-top:2px;min-height:15px}
+#vlist .vrow-wrap .nc-meta .m-n{font-size:10.5px}
+#vlist .vrow-wrap .med-corner{right:10px;bottom:6px}
+#vlist .vrow-wrap .vdel{top:5px;right:5px}

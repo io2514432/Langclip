@@ -3060,10 +3060,11 @@ function bindMainTabSwipe() {
   const finish = (x, y) => {
     const s0 = st; st = null;
     if (!s0) return;
+    if (s0.scr && Math.abs(s0.scr.scrollTop - s0.scrollTop) > 4) return;
     const dx = x - s0.x;
     const dy = y - s0.y;
     const ms = Date.now() - s0.ms;
-    if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.25 || ms > 900) return;
+    if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8 || ms > 700) return;
     const nextIdx = dx < 0 ? s0.idx + 1 : s0.idx - 1;
     if (nextIdx < 0 || nextIdx >= MAIN_TABS.length) return;
     lastSwipeAt = Date.now();
@@ -3079,12 +3080,23 @@ function bindMainTabSwipe() {
     if (hasOpenOverlay()) { st = null; return; }
     const t = e.target;
     if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) { st = null; return; }
-    st = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, ms: Date.now(), idx };
+    const scr = t && t.closest ? t.closest(".scroll") : null;
+    st = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY,
+      ms: Date.now(), idx, scr, scrollTop: scr ? scr.scrollTop : 0, dir: "",
+    };
   });
   host.addEventListener("pointermove", (e) => {
     if (!st || e.pointerId !== st.id) return;
+    if (st.scr && Math.abs(st.scr.scrollTop - st.scrollTop) > 4) { st = null; return; }
     st.lx = e.clientX;
     st.ly = e.clientY;
+    const dx = Math.abs(e.clientX - st.x);
+    const dy = Math.abs(e.clientY - st.y);
+    if (!st.dir && (dx > 10 || dy > 10)) {
+      if (dy >= dx * 0.75) { st = null; return; }
+      if (dx > dy * 1.6) st.dir = "h";
+    }
   });
   host.addEventListener("pointerup", (e) => {
     if (!st || e.pointerId !== st.id) return;
@@ -3092,7 +3104,7 @@ function bindMainTabSwipe() {
   });
   host.addEventListener("pointercancel", (e) => {
     if (!st || e.pointerId !== st.id) return;
-    finish(e.lx, e.ly);
+    st = null;
   });
   host.addEventListener("click", (e) => {
     if (Date.now() - lastSwipeAt < 320) {
