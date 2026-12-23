@@ -282,11 +282,9 @@
         ms.animate([{ transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 360, easing: "ease-out" });
       }
     }
-    const devBtn = $("#btn-map-dev");
     renderBadges();
     let nb = $("#btn-next");
     const done = total > 0 && cnt >= total;
-    if (devBtn) devBtn.hidden = done;
     const helpBtn = $("#btn-map-help");
     if (helpBtn) helpBtn.hidden = false;
     const scr = $("#s-map");
@@ -749,36 +747,6 @@
     } catch (_) {}
   }
 
-  async function runDevAction(action) {
-    if (busy || !action) return;
-    busy = true;
-    try {
-      const r = await jsonPost("/api/world/dev", { action });
-      if (r && r.state) ST = r.state;
-      paint();
-      renderTop(action === "stars10" || action === "stars100");
-      renderCountry();
-      if (action === "stars10") toast("테스트용 별 10개 추가");
-      else if (action === "stars100") toast("테스트용 별 100개 추가");
-      else if (action === "badge") toast("완성 배지 1개 추가");
-      else if (action === "reset") {
-        $("#sh-map-dev").hidden = true;
-        closeCountry();
-        fitAll(true);
-        toast("지도를 초기화했습니다");
-      } else if (action === "almost" && r.focus && BY_ID[r.focus]) {
-        $("#sh-map-dev").hidden = true;
-        flyToCountry(BY_ID[r.focus]);
-        setTimeout(() => openCountry(BY_ID[r.focus]), 260);
-        toast(`${BY_ID[r.focus].ko}만 남았습니다`);
-      }
-    } catch (e) {
-      toast(e.message || "테스트 실행 실패", 2600);
-    } finally {
-      busy = false;
-    }
-  }
-
   function bindUI() {
     if (bound) return;
     bound = true;
@@ -884,16 +852,6 @@
       };
     }
 
-    const bDev = $("#btn-map-dev");
-    if (bDev) bDev.onclick = () => { $("#sh-map-dev").hidden = false; };
-    const mdvBg = $("#mdv-bg");
-    if (mdvBg) mdvBg.onclick = () => { $("#sh-map-dev").hidden = true; };
-    document.querySelectorAll("#sh-map-dev [data-mdev]").forEach((btn) => {
-      btn.onclick = () => runDevAction(btn.dataset.mdev);
-    });
-    const mReset = $("#mdev-reset");
-    if (mReset) mReset.onclick = () => runDevAction("reset");
-
     window.addEventListener("resize", () => {
       positionMapTour();
       if (!MAP || !V.k) return;
@@ -952,9 +910,9 @@
 
   function hasOverlay() {
     const mp = $("#map-pop"), mg = $("#map-guide"), mt = $("#map-tour"), sc = $("#sh-country"),
-      sl = $("#sh-list"), sms = $("#sh-map-sort"), sd = $("#sh-map-dev"), ss = $("#sh-stars"), bp = $("#sh-badge-pick");
+      sl = $("#sh-list"), sms = $("#sh-map-sort"), ss = $("#sh-stars"), bp = $("#sh-badge-pick");
     return (mp && !mp.hidden) || (mg && !mg.hidden) || (mt && !mt.hidden) || (sc && !sc.hidden)
-      || (sl && !sl.hidden) || (sms && !sms.hidden) || (sd && !sd.hidden) || (ss && !ss.hidden) || (bp && !bp.hidden);
+      || (sl && !sl.hidden) || (sms && !sms.hidden) || (ss && !ss.hidden) || (bp && !bp.hidden);
   }
 
   function closeOverlay() {
@@ -968,8 +926,6 @@
     if (bp && !bp.hidden) { bp.hidden = true; return true; }
     const ss = $("#sh-stars");
     if (ss && !ss.hidden) { ss.hidden = true; return true; }
-    const sd = $("#sh-map-dev");
-    if (sd && !sd.hidden) { sd.hidden = true; return true; }
     const sc = $("#sh-country");
     if (sc && !sc.hidden) { closeCountry(); return true; }
     const sms = $("#sh-map-sort");

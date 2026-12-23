@@ -60,20 +60,23 @@ def main_test() -> None:
         rv3 = prog.record_verify("v1", {"passed": True, "stages": {"advanced": {"passed": True, "score": 90}}})
         assert rv3["stars_earned"] == 5, rv3
 
-        # 3. 일일학습 링 (+1 x3 + 보너스 +2 = +5)
+        # 3. 일일학습 통합 링 (영상 통합: 시간 180초 + 10문장 청취 + 섀도잉 3문장 = +1x3 + 보너스 +2 = +5)
         prog.stage_event("v1", "time", 100, 3)
-        e1 = prog.stage_event("v1", "time", 80, 3)
+        e1 = prog.stage_event("v2", "time", 80, 3)
         assert e1["time_ok"] and e1["stars_earned"] == 1, e1
-        e2 = prog.stage_event("v1", "listen", 0, 3)
-        assert e2["stars_earned"] == 0, e2
-        prog.stage_event("v1", "listen", 1, 3)
-        e2b = prog.stage_event("v1", "listen", 2, 3)
-        assert e2b["listen_ok"] and e2b["stars_earned"] == 1, e2b
+        for i in range(5):
+            e2 = prog.stage_event("v1", "listen", i, 3)
+            assert e2["stars_earned"] == 0, e2
+        for i in range(4):
+            e2 = prog.stage_event("v2", "listen", i, 3)
+            assert e2["stars_earned"] == 0, e2
+        e2b = prog.stage_event("v2", "listen", 4, 3)
+        assert e2b["listen_ok"] and e2b["listen"] == 10 and e2b["stars_earned"] == 1, e2b
         prog.stage_event("v1", "shadow", 0, 3)
-        prog.stage_event("v1", "shadow", 1, 3)
-        e_fin = prog.stage_event("v1", "shadow", 2, 3)
+        prog.stage_event("v2", "shadow", 0, 3)
+        e_fin = prog.stage_event("v1", "shadow", 1, 3)
         assert e_fin["stage1"] and e_fin["stars_earned"] == 3, e_fin  # shadow(+1) + all(+2)
-        e_dup = prog.stage_event("v1", "shadow", 2, 3)
+        e_dup = prog.stage_event("v2", "shadow", 1, 3)
         assert e_dup["stars_earned"] == 0, e_dup
 
         # 4. 단어장 일일복습 하루 1회 +3

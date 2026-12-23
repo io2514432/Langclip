@@ -291,7 +291,6 @@ function cancelShadow() {
   VF.on = false;
   closeWave();
   setTimeout(() => { SH.abort = false; }, 900);
-  toast("쉐도잉을 취소했습니다");
 }
 
 function onShadowBtn() {

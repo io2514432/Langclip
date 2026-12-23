@@ -2717,7 +2717,10 @@ body{
 .tcele-med-ic.bronze{color:#CD7F32}
 .tcele-med-ic.silver{color:#94A3B8}
 .tcele-med-ic.gold{color:#F5B301}
-.tcele-t{margin:0 0 18px;font-size:17px;font-weight:850;color:#0F172A;letter-spacing:-.02em}
+.tcele-t{margin:0 0 6px;font-size:17px;font-weight:850;color:#0F172A;letter-spacing:-.02em}
+.tcele-t.only{margin-bottom:18px}
+.tcele-sub{margin:0 0 18px;font-size:14.5px;font-weight:750;color:var(--brand,#0095F6)}
+.tcele-sub[hidden]{display:none}
 .tcele-cta{width:100%;height:46px;margin:0;border:0;border-radius:12px;background:var(--brand,#0095F6);color:#fff;font-size:14.5px;font-weight:750;cursor:pointer;background-image:none !important;box-shadow:none !important}
 
 /* ================= v8.14.63 · 플레이어 문장 위치 캡슐 여백 ================= */
@@ -2788,7 +2791,7 @@ body{
 #sheet-sort .sort-ck,#sh-map-sort .sort-ck{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center}
 #sheet-sort .sort-opt.on .sort-ck::after,#sh-map-sort .sort-opt.on .sort-ck::after{content:"✓";font-style:normal;font-size:13px;font-weight:900;color:var(--brand,#0095F6)}
 #sh-map-sort{z-index:45}
-#sh-country .sheet,#sh-list .sheet,#sh-map-sort .sheet,#sh-map-dev .sheet,#sh-stars .sheet,#sh-badge-pick .sheet{padding-top:20px}
+#sheet-test .sheet,#sh-country .sheet,#sh-list .sheet,#sh-map-sort .sheet,#sh-map-dev .sheet,#sh-stars .sheet,#sh-badge-pick .sheet{padding-top:20px}
 
 .dk-sec{display:flex;align-items:center;justify-content:space-between}
 .dk-help-btn{border:0;background:none;padding:2px 0;font-family:inherit;font-size:12.5px;

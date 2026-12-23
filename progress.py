@@ -1032,53 +1032,55 @@ def _stage() -> dict:
 
 
 GOAL_SECS = 180
+LISTEN_GOAL = 10
 SHADOW_GOAL = 3
+DAILY_KEY = "_daily"
 
 
-def stage_of(vid: str, n_segs: int = 0) -> dict:
-    rec = (_stage().get(_today().isoformat()) or {}).get(vid) or {}
+def stage_of(vid: str = "", n_segs: int = 0) -> dict:
+    rec = (_stage().get(_today().isoformat()) or {}).get(DAILY_KEY) or {}
     hear = len(rec.get("listen") or [])
     sh = len(rec.get("shadow") or [])
     secs = int(rec.get("secs", 0))
-    n = int(n_segs or 0)
-    s_goal = min(SHADOW_GOAL, n) if n > 0 else SHADOW_GOAL
     time_ok = secs >= GOAL_SECS
-    listen_ok = bool(n) and hear >= n
-    shadow_ok = sh >= s_goal
-    return {"listen": hear, "shadow": sh, "shadow_goal": s_goal, "n": n,
+    listen_ok = hear >= LISTEN_GOAL
+    shadow_ok = sh >= SHADOW_GOAL
+    return {"listen": hear, "listen_goal": LISTEN_GOAL, "n": LISTEN_GOAL,
+            "shadow": sh, "shadow_goal": SHADOW_GOAL,
             "secs": min(secs, GOAL_SECS), "goal": GOAL_SECS, "time_ok": time_ok,
             "listen_ok": listen_ok, "shadow_ok": shadow_ok,
             "stage1": bool(rec.get("ok")) or (time_ok and listen_ok and shadow_ok)}
 
 
 def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
-    """Stage 1(오늘 학습) 진행 기록.
-    조건 = 학습시간 3분 + 대본 전체 1회 청취 + 섀도잉 3문장 이상."""
+    """Stage 1(오늘 학습) 전체 영상 통합 진행 기록.
+    조건 = 학습시간 3분 + 10문장 이상 청취 + 섀도잉 3문장 이상."""
     d = _stage()
     day = _today().isoformat()
     d.setdefault(day, {})
-    rec = d[day].setdefault(vid, {"listen": [], "shadow": [], "secs": 0, "ok": False})
+    rec = d[day].setdefault(DAILY_KEY, {"listen": [], "shadow": [], "secs": 0, "ok": False})
     rec.setdefault("secs", 0)
+    rec.setdefault("listen", [])
+    rec.setdefault("shadow", [])
     if kind == "time":
         try:
-            add = max(0, min(120, int(idx)))
+            add = max(0, min(GOAL_SECS, int(idx)))
         except (TypeError, ValueError):
             add = 0
         rec["secs"] = min(GOAL_SECS, int(rec.get("secs", 0)) + add)
     else:
         key = "listen" if kind == "listen" else "shadow"
         i = int(idx)
-        if i >= 0 and i not in rec[key]:
-            rec[key].append(i)
-    n = int(n_segs or 0)
-    s_goal = min(SHADOW_GOAL, n) if n > 0 else SHADOW_GOAL
-    if n > 0 and len(rec["listen"]) >= n and len(rec["shadow"]) >= s_goal and int(rec.get("secs", 0)) >= GOAL_SECS:
+        token = f"{vid}:{i}"
+        if i >= 0 and token not in rec[key]:
+            rec[key].append(token)
+    if len(rec["listen"]) >= LISTEN_GOAL and len(rec["shadow"]) >= SHADOW_GOAL and int(rec.get("secs", 0)) >= GOAL_SECS:
         rec["ok"] = True
-    d[day][vid] = rec
+    d[day][DAILY_KEY] = rec
     while len(d) > 3650:
         d.pop(sorted(d)[0], None)
     _save(_p(STAGE), d)
-    st = stage_of(vid, n)
+    st = stage_of(vid, n_segs)
     st["stars_earned"] = _award_stage_stars(vid, day, st)
     return st
 
@@ -1316,13 +1318,13 @@ def _award_stage_stars(vid: str, day: str, st: dict) -> int:
     w = _world_load()
     added = 0
     if st.get("time_ok"):
-        added += _earn_once(w, f"ring:{day}:{vid}:time", 1)
+        added += _earn_once(w, f"ring:{day}:time", 1)
     if st.get("listen_ok"):
-        added += _earn_once(w, f"ring:{day}:{vid}:listen", 1)
+        added += _earn_once(w, f"ring:{day}:listen", 1)
     if st.get("shadow_ok"):
-        added += _earn_once(w, f"ring:{day}:{vid}:shadow", 1)
+        added += _earn_once(w, f"ring:{day}:shadow", 1)
     if st.get("stage1"):
-        added += _earn_once(w, f"ring:{day}:{vid}:all", 2)
+        added += _earn_once(w, f"ring:{day}:all", 2)
     if added > 0:
         _world_save(w)
     return added

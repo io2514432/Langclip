@@ -1768,53 +1768,84 @@ def auth_logout():
     return resp
 
 
+_RANK_LOCK = threading.Lock()
+_RANK_CACHE: dict[tuple[str, str], dict] = {}
+
+
+def _ranking_snapshot(day: str) -> dict:
+    """하루 1회(자정 기준) 랭킹 스냅샷을 계산·캐시한다."""
+    key = (str(DATA), day)
+    cache_path = DATA / "ranking_cache.json"
+    with _RANK_LOCK:
+        hit = _RANK_CACHE.get(key)
+        if isinstance(hit, dict) and hit.get("day") == day:
+            return hit
+        if cache_path.exists():
+            try:
+                saved = json.loads(cache_path.read_text("utf-8"))
+                if isinstance(saved, dict) and saved.get("day") == day and isinstance(saved.get("stars"), list) and isinstance(saved.get("streak"), list):
+                    _RANK_CACHE[key] = saved
+                    return saved
+            except Exception:
+                pass
+        with _ACCTS_LOCK:
+            accts = _load_accounts()
+        raw = []
+        for uid, rec in accts.items():
+            if not isinstance(rec, dict) or not rec.get("id"):
+                continue
+            st_cnt, s_cnt = prog.ranking_stats_for(uid)
+            raw.append({
+                "uid": uid,
+                "id": str(rec["id"]),
+                "stars": st_cnt,
+                "streak": s_cnt,
+                "created_at": str(rec.get("created_at") or ""),
+            })
+        stars_sorted = sorted(
+            raw, key=lambda x: (-x["stars"], -x["streak"], x["created_at"], x["id"].lower())
+        )
+        streak_sorted = sorted(
+            raw, key=lambda x: (-x["streak"], -x["stars"], x["created_at"], x["id"].lower())
+        )
+        snap = {
+            "day": day,
+            "updated_at": f"{day} 00:00",
+            "total": len(raw),
+            "stars": [
+                {"rank": i + 1, "uid": x["uid"], "id": x["id"], "value": x["stars"], "stars": x["stars"], "streak": x["streak"]}
+                for i, x in enumerate(stars_sorted)
+            ],
+            "streak": [
+                {"rank": i + 1, "uid": x["uid"], "id": x["id"], "value": x["streak"], "stars": x["stars"], "streak": x["streak"]}
+                for i, x in enumerate(streak_sorted)
+            ],
+        }
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(snap, ensure_ascii=False), "utf-8")
+            os.replace(tmp, cache_path)
+        except Exception:
+            pass
+        _RANK_CACHE[key] = snap
+        return snap
+
+
 @app.get("/api/ranking")
 def get_ranking():
-    """전체 계정 기준 누적 획득 별 및 역대 최고 연속 학습 일수 랭킹을 반환한다."""
-    with _ACCTS_LOCK:
-        accts = _load_accounts()
+    """전체 계정 기준 누적 획득 별 및 역대 최고 연속 학습 일수 랭킹(매일 자정 스냅샷)을 반환한다."""
+    day = prog._today().isoformat()
+    snap = _ranking_snapshot(day)
     me_uid = prog.current_uid()
-    raw = []
-    for uid, rec in accts.items():
-        if not isinstance(rec, dict) or not rec.get("id"):
-            continue
-        st_cnt, s_cnt = prog.ranking_stats_for(uid)
-        raw.append({
-            "uid": uid,
-            "id": str(rec["id"]),
-            "stars": st_cnt,
-            "streak": s_cnt,
-            "created_at": str(rec.get("created_at") or ""),
-        })
-
-    stars_sorted = sorted(
-        raw, key=lambda x: (-x["stars"], -x["streak"], x["created_at"], x["id"].lower())
-    )
-    streak_sorted = sorted(
-        raw, key=lambda x: (-x["streak"], -x["stars"], x["created_at"], x["id"].lower())
-    )
 
     stars_rows = [
-        {
-            "rank": i + 1,
-            "id": x["id"],
-            "value": x["stars"],
-            "stars": x["stars"],
-            "streak": x["streak"],
-            "me": x["uid"] == me_uid,
-        }
-        for i, x in enumerate(stars_sorted)
+        {"rank": x["rank"], "id": x["id"], "value": x["value"], "stars": x["stars"], "streak": x["streak"], "me": x["uid"] == me_uid}
+        for x in snap["stars"]
     ]
     streak_rows = [
-        {
-            "rank": i + 1,
-            "id": x["id"],
-            "value": x["streak"],
-            "stars": x["stars"],
-            "streak": x["streak"],
-            "me": x["uid"] == me_uid,
-        }
-        for i, x in enumerate(streak_sorted)
+        {"rank": x["rank"], "id": x["id"], "value": x["value"], "stars": x["stars"], "streak": x["streak"], "me": x["uid"] == me_uid}
+        for x in snap["streak"]
     ]
 
     me_st = next((r for r in stars_rows if r["me"]), None)
@@ -1831,8 +1862,8 @@ def get_ranking():
     )
     return {
         "ok": True,
-        "updated_at": prog._nowdt().strftime("%Y-%m-%d %H:%M"),
-        "total": len(raw),
+        "updated_at": snap["updated_at"],
+        "total": snap["total"],
         "stars": stars_rows,
         "medals": stars_rows,
         "streak": streak_rows,

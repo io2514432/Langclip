@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <style>body.is-booting{background:#fff}body.is-booting .stage{display:none!important}</style>
-<link rel="stylesheet" href="/style.css?v=8.15.9" />
+<link rel="stylesheet" href="/style.css?v=8.15.11" />
 </head>
 <body class="tab-home is-booting">
   <!-- ================= 스플래시 (로그인 후) ================= -->
@@ -473,7 +473,6 @@
           <span class="mt-round" id="m-round">1회차</span>
           <button type="button" class="mt-star" id="btn-star" aria-label="별 획득 방법"><svg class="ic"><use href="#i-fstar"/></svg><b id="m-star">0</b></button>
         </div>
-        <button type="button" class="mt-dev" id="btn-map-dev">테스트</button>
         <div class="map-badges" id="map-badges"></div>
         <button type="button" class="map-help-btn" id="btn-map-help">사용법</button>
 
@@ -673,7 +672,7 @@
                     <svg class="om-gk" viewBox="0 0 44 44" aria-hidden="true"><circle class="om-gk-bg" cx="22" cy="22" r="19"/><circle class="om-gk-fg" cx="22" cy="22" r="19"/></svg>
                     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>
                   </span>
-                  <em>전체 듣기</em>
+                  <em>10문장 듣기</em>
                 </div>
                 <div class="om-g-item">
                   <span class="om-g-ring">
@@ -837,7 +836,6 @@
     <div class="sheet-wrap" id="sheet-test" hidden>
       <div class="sheet-bg" data-close></div>
       <div class="sheet">
-        <div class="sheet-grip"></div>
         <h3>테스트 난이도</h3>
         <p class="tm-sub">80점 이상 달성 시 학습이 완료돼요</p>
         <div class="tm-list">
@@ -876,8 +874,8 @@
           </div>
           <div class="gl-row" id="gl-listen">
             <span class="gl-ic"><svg class="ic xs"><use href="#i-list"/></svg></span>
-            <span class="gl-tx"><b>대본 전체 1회 청취</b><em>문장을 끝까지 들을 때마다 하나씩 채워집니다.</em></span>
-            <span class="gl-v" id="gl-listen-v">0 / 0</span>
+            <span class="gl-tx"><b>10문장 이상 듣기</b><em>영상을 가리지 않고 문장을 끝까지 들을 때마다 채워집니다.</em></span>
+            <span class="gl-v" id="gl-listen-v">0 / 10</span>
           </div>
           <div class="gl-row" id="gl-shadow">
             <span class="gl-ic"><svg class="ic xs"><use href="#i-mic"/></svg></span>
@@ -894,7 +892,8 @@
       <div class="tcele-bg" id="tcele-bg"></div>
       <div class="tcele-box" id="tcele-box" role="dialog" aria-modal="true">
         <div class="tcele-med" id="tcele-med"></div>
-        <div class="tcele-t" id="tcele-t">별 1개 획득!</div>
+        <div class="tcele-t" id="tcele-t">초급 테스트 완료!</div>
+        <div class="tcele-sub" id="tcele-sub">별 1개 획득!</div>
         <button type="button" class="tcele-cta" id="tcele-cta">확인</button>
       </div>
     </div>
@@ -920,8 +919,7 @@
         </div>
         <h3 class="cele-title"><b id="cele-n">1</b>일 연속 학습 달성</h3>
         <p class="cele-msg" id="cele-msg"></p>
-        <button class="cele-cta" id="cele-cta">테스트 하러가기</button>
-        <button class="cele-close" id="cele-close">나중에 할게요</button>
+        <button class="cele-cta" id="cele-cta">확인</button>
       </div>
     </div>
     <!-- ===== 구문 설정 (관리자) ===== -->
@@ -981,7 +979,6 @@
         <button class="wp-x" id="wp-x" aria-label="닫기">&times;</button>
       </div>
       <div class="wp-ko" id="wp-ko"></div>
-      <button class="wp-more" id="wp-more">자세히</button>
     </div>
 
     <div class="sheet-wrap" id="sheet-dict" hidden>
@@ -1103,20 +1100,6 @@
       </div>
     </div>
 
-    <div class="sheet-wrap" id="sh-map-dev" hidden>
-      <div class="sheet-bg" id="mdv-bg"></div>
-      <div class="sheet">
-        <h3 class="sh-title">지도 테스트 (마스터)</h3>
-        <div class="mdev-grid">
-          <button type="button" data-mdev="stars10">별 +10</button>
-          <button type="button" data-mdev="stars100">별 +100</button>
-          <button type="button" data-mdev="badge">배지 +1 추가</button>
-          <button type="button" data-mdev="almost">1나라 빼고 밝히기</button>
-        </div>
-        <button type="button" class="mdev-reset" id="mdev-reset">지도 초기화</button>
-      </div>
-    </div>
-
     <div class="tpop" id="map-guide" hidden>
       <div class="tpop-bg" id="mg-bg"></div>
       <div class="tpop-box vg-box" role="dialog" aria-modal="true">
@@ -1192,13 +1175,13 @@
   </div>
 </div>
 
-<script src="/util.js?v=8.15.9"></script>
-<script src="/player.js?v=8.15.9"></script>
-<script src="/light.js?v=8.15.9"></script>
-<script src="/copycat.js?v=8.15.9"></script>
-<script src="/scoring.js?v=8.15.9"></script>
-<script src="/world.js?v=8.15.9"></script>
-<script src="/app.js?v=8.15.9"></script>
-<script src="/sync.js?v=8.15.9"></script>
+<script src="/util.js?v=8.15.11"></script>
+<script src="/player.js?v=8.15.11"></script>
+<script src="/light.js?v=8.15.11"></script>
+<script src="/copycat.js?v=8.15.11"></script>
+<script src="/scoring.js?v=8.15.11"></script>
+<script src="/world.js?v=8.15.11"></script>
+<script src="/app.js?v=8.15.11"></script>
+<script src="/sync.js?v=8.15.11"></script>
 </body>
 </html>

@@ -55,16 +55,19 @@ def main_test() -> None:
         })
         assert prog.streak()["days"] == 0 and prog.streak()["best"] == 0, prog.streak()
 
-        # 섀도잉 3문장 이상 조건 확인 (4문장 영상 기준)
+        # 통합 일일학습 조건 확인 (시간 180초 + 10문장 청취 + 섀도잉 3문장)
         prog.stage_event("v_en1", "time", 100, 4)
-        prog.stage_event("v_en1", "time", 80, 4)
-        for i in range(4):
+        prog.stage_event("v_es1", "time", 80, 4)
+        for i in range(6):
             st = prog.stage_event("v_en1", "listen", i, 4)
+        for i in range(4):
+            st = prog.stage_event("v_es1", "listen", i, 4)
+        assert st["listen_ok"] and st["listen"] == 10, st
         st1 = prog.stage_event("v_en1", "shadow", 0, 4)
         assert not st1["stage1"] and st1["shadow_goal"] == 3, st1
-        st2 = prog.stage_event("v_en1", "shadow", 1, 4)
+        st2 = prog.stage_event("v_es1", "shadow", 0, 4)
         assert not st2["stage1"], st2
-        st3 = prog.stage_event("v_en1", "shadow", 2, 4)
+        st3 = prog.stage_event("v_en1", "shadow", 1, 4)
         assert st3["stage1"] and prog.streak()["days"] == 1 and prog.streak()["best"] == 1, st3
     finally:
         prog._UID.reset(tok)
@@ -118,6 +121,17 @@ def main_test() -> None:
         "medals": {"rank": 1, "value": 15},
         "streak": {"rank": 2, "value": 1},
     }, j["me"]
+    assert j["updated_at"].endswith(" 00:00"), j["updated_at"]
+
+    # 같은 날 랭킹은 자정 스냅샷 캐시를 유지해야 한다 (Paul이 별을 얻어도 당일 재조회 시 반영 안 됨)
+    tok = prog._UID.set(uid3)
+    try:
+        prog.record_verify("v_en1", {"passed": True, "score": 95, "stages": {"beginner": {"passed": True, "score": 95}}})
+    finally:
+        prog._UID.reset(tok)
+    j_cached = c1.get("/api/ranking").json()
+    paul_cached = next(x for x in j_cached["stars"] if x["id"] == "Paul")
+    assert paul_cached["value"] == 0, paul_cached
 
     # 일일 자동 오늘의 영상 순환: 같은 날 동일 추천, 메달 획득 영상은 건너뜀, 관리자 pick 우선
     vids_en = {

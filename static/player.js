@@ -326,7 +326,6 @@ function cycleSub() {
   if (SH.phase !== "idle") return;
   S.sub = S.sub === "both" ? "ko" : S.sub === "ko" ? "en" : S.sub === "en" ? "off" : "both";
   setSubClass();
-  toast("자막 " + $("#sub-lab").textContent);
 }
 
 function toggleRepeat() {
@@ -334,6 +333,5 @@ function toggleRepeat() {
   S.repeat = !S.repeat;
   $("#loop-lab").textContent = S.repeat ? "반복 중" : "반복";
   $("#btn-repeat").classList.toggle("on", S.repeat);
-  toast(S.repeat ? "이 문장이 끝나면 자동으로 다시 시작합니다" : "반복을 껐습니다");
 }
 

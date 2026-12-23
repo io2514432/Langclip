@@ -523,9 +523,9 @@ function checkCelebrate() {
   $("#cele-flame").className = "cele-flame " + lvl;
   $("#cele-msg").innerHTML = done
     ? "모든 문장을 완벽하게 익혔어요.<br>내일도 이어가요."
-    : "오늘 학습을 완료했어요.<br>백지 테스트로 완벽하게 학습해보세요.";
-  $("#cele-cta").textContent = done ? "다시 연습하기" : "테스트 하러가기";
-  $("#cele-cta").dataset.kind = done ? "done" : "test";
+    : "오늘 학습을 완료했어요.<br>내일도 이어가요.";
+  $("#cele-cta").textContent = "확인";
+  $("#cele-cta").dataset.kind = "close";
   box.hidden = false;
   try { localStorage.setItem(key, "1"); } catch {}
 }
@@ -935,9 +935,13 @@ function sortVideos(list, mode) {
   if (mode === "long") {
     return arr.sort((a, b) => (b.n - a.n) || pubOf(b).localeCompare(pubOf(a)));
   }
-  // todo: 미완료(메달 0개) 우선, 동률 시 최신순
+  // todo: 올림픽 메달 순위 역순 (미완료 -> 동 -> 은 -> 은동 -> 금 -> 금동 -> 금은 -> 금은동), 동률 시 최신순
+  const medalRank = (v) => {
+    const s = new Set(v.medals || []);
+    return (s.has("gold") ? 4 : 0) + (s.has("silver") ? 2 : 0) + (s.has("bronze") ? 1 : 0);
+  };
   return arr.sort((a, b) => {
-    const ma = hasMedal(a) ? 1 : 0, mb = hasMedal(b) ? 1 : 0;
+    const ma = medalRank(a), mb = medalRank(b);
     if (ma !== mb) return ma - mb;
     const pa = pubOf(a), pb = pubOf(b);
     if (pa !== pb) return pb.localeCompare(pa);
@@ -1136,18 +1140,55 @@ async function savePhraseNow() {
 }
 
 /* ================= 오늘 학습 목표 ================= */
-const TM = { acc: 0, secs: 0, act: 0, started: 0 };
+const TM = { day: "", secs: 0, sent: false, sending: false, act: 0, started: 0 };
+
+function localTodayKey() {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function studySecsKey(day) {
+  return acctPrefix() + "lc_study_secs:" + day;
+}
+function loadLocalStudySecs(day) {
+  try {
+    const v = parseInt(localStorage.getItem(studySecsKey(day)) || "0", 10);
+    return Number.isFinite(v) && v > 0 ? Math.min(180, v) : 0;
+  } catch (e) { return 0; }
+}
+function saveLocalStudySecs(day, secs) {
+  try { localStorage.setItem(studySecsKey(day), String(Math.min(180, Math.max(0, Math.floor(secs))))); } catch (e) {}
+}
+function syncLocalStudyTime(stage) {
+  const day = localTodayKey();
+  if (TM.day !== day) {
+    TM.day = day;
+    TM.secs = loadLocalStudySecs(day);
+    TM.sent = false;
+    TM.sending = false;
+  }
+  const srvSecs = (stage && Number(stage.secs)) || 0;
+  if (srvSecs > TM.secs) {
+    TM.secs = Math.min(180, srvSecs);
+    saveLocalStudySecs(day, TM.secs);
+  }
+  if (stage && stage.time_ok) {
+    TM.secs = Math.max(TM.secs, stage.goal || 180);
+    TM.sent = true;
+  }
+}
 
 function goalState() {
   const st = (S.cur && S.cur.stage) || {};
-  const n = st.n || ((S.cur && S.cur.n) || 0);
+  syncLocalStudyTime(st);
+  const listenGoal = st.listen_goal || 10;
+  const shadowGoal = st.shadow_goal || 3;
   return {
-    secs: Math.max(TM.secs, st.secs || 0),
+    secs: TM.secs,
     goal: st.goal || 180,
     listen: st.listen || 0,
-    n,
+    listenGoal,
+    n: listenGoal,
     shadow: st.shadow || 0,
-    shadowGoal: st.shadow_goal || (n > 0 ? Math.min(3, n) : 3),
+    shadowGoal,
   };
 }
 
@@ -1162,13 +1203,13 @@ function setDonut(el, pct) {
 
 const GOAL_DESC = {
   time: "학습 시간 링을 완성해보세요!",
-  listen: "대본을 끝까지 들어보세요!",
+  listen: "10문장 이상 들어보세요!",
   shadow: "섀도잉 3문장을 해보세요!"
 };
 
 function goalNoteText(k, g) {
   const t = `${Math.floor(g.secs / 60)}:${String(g.secs % 60).padStart(2, "0")}/3:00`;
-  const val = { time: t, listen: `${g.listen}/${g.n}`, shadow: `${Math.min(g.shadowGoal, g.shadow)}/${g.shadowGoal}` };
+  const val = { time: t, listen: `${Math.min(g.listenGoal, g.listen)}/${g.listenGoal}`, shadow: `${Math.min(g.shadowGoal, g.shadow)}/${g.shadowGoal}` };
   if (!GOAL_DESC[k]) return "";
   return `${GOAL_DESC[k]} ${val[k]}`;
 }
@@ -1179,7 +1220,7 @@ function paintGoals() {
   if (vb0 && S.doneShown && !(S.cur && S.cur.stage && S.cur.stage.stage1)) vb0.classList.remove("done");
   const g = goalState();
   const pt = Math.min(1, g.secs / g.goal);
-  const pl = g.n ? Math.min(1, g.listen / g.n) : 0;
+  const pl = Math.min(1, g.listen / Math.max(1, g.listenGoal));
   const ps = Math.min(1, g.shadow / Math.max(1, g.shadowGoal));
   setDonut($("#goal-time"), pt);
   setDonut($("#goal-listen"), pl);
@@ -1193,7 +1234,7 @@ function paintGoals() {
   const tm = $("#gl-time-v");
   if (tm) tm.textContent = `${Math.floor(g.secs / 60)}:${String(g.secs % 60).padStart(2, "0")} / 3:00`;
   const ln = $("#gl-listen-v");
-  if (ln) ln.textContent = `${g.listen} / ${g.n}`;
+  if (ln) ln.textContent = `${Math.min(g.listenGoal, g.listen)} / ${g.listenGoal}`;
   const sh = $("#gl-shadow-v");
   if (sh) sh.textContent = `${Math.min(g.shadowGoal, g.shadow)} / ${g.shadowGoal}`;
   const note = $("#goal-note"), vb = $(".vbottom");
@@ -1245,8 +1286,7 @@ function applyStage(r) {
   const was = !!(S.cur.stage && S.cur.stage.stage1);
   S.cur.stage = r;
   S.cur.stage1 = !!r.stage1;
-  const k = S.videos.findIndex((x) => x.id === S.cur.id);
-  if (k >= 0) { S.videos[k].stage = r; S.videos[k].stage1 = !!r.stage1; }
+  (S.videos || []).forEach((v) => { v.stage = r; v.stage1 = !!r.stage1; });
   paintGoals();
   if (r.stars_earned > 0 && window.LCWorld) window.LCWorld.load();
   if (r.stage1 && !was) {
@@ -1265,10 +1305,19 @@ function studyTick() {
   const playing = (() => { try { return S.player.getPlayerState() === 1; } catch { return false; } })();
   const shadowing = typeof SH !== "undefined" && SH.phase !== "idle" && SH.phase !== "done";
   if (!playing && !shadowing) return;
-  TM.secs += 1;
-  TM.acc += 1;
-  paintGoals();
-  if (TM.acc >= 10) { const s = TM.acc; TM.acc = 0; postStudyTime(s); }
+  syncLocalStudyTime(S.cur && S.cur.stage);
+  const goal = (S.cur && S.cur.stage && S.cur.stage.goal) || 180;
+  if (TM.secs < goal) {
+    TM.secs = Math.min(goal, TM.secs + 1);
+    saveLocalStudySecs(TM.day, TM.secs);
+    paintGoals();
+  }
+  if (TM.secs >= goal && !TM.sent && !TM.sending) {
+    TM.sending = true;
+    postStudyTime(goal)
+      .then((r) => { if (r) TM.sent = true; })
+      .finally(() => { TM.sending = false; });
+  }
 }
 
 function bindStudyTimer() {
@@ -2510,7 +2559,6 @@ function bind() {
   };
   $("#note-more").onclick = () => show("s-notes");
   $("#wp-book").onclick = toggleWordStar;
-  $("#wp-more").onclick = openDict;
   const sq = $("#scr-q");
   if (sq) sq.oninput = () => { SCR.q = sq.value; renderScript(); };
   const se = $("#scr-edit");
@@ -2538,20 +2586,8 @@ function bind() {
     const gn = $("#goal-note");
     if (gn) gn.onclick = () => { S.goalSel = ""; paintGoals(); };
   }
-  const bCele = $("#cele-close");
-  if (bCele) bCele.onclick = () => { $("#cele").hidden = true; };
   const bCta = $("#cele-cta");
-  if (bCta) bCta.onclick = () => {
-    $("#cele").hidden = true;
-    if (bCta.dataset.kind === "done") {
-      const f2 = S.progress && S.progress.focus;
-      if (f2 && f2.id) jumpTo(f2.id, 0);
-      return;
-    }
-    const f = S.progress && S.progress.focus;
-    if (f && f.id) jumpTo(f.id, 0);
-    setTimeout(() => { try { startVerify(); } catch (e) {} }, 460);
-  };
+  if (bCta) bCta.onclick = () => { $("#cele").hidden = true; };
   bindStudyTimer();
   bindScrub();
   $$("#sheet-test [data-mode]").forEach((b) => {
@@ -2605,7 +2641,6 @@ function bind() {
   $("#btn-back").onclick = () => {
     if (SH.phase !== "idle") {
       closeWave();
-      toast("쉐도잉을 취소했습니다");
       return;
     }
     pausePlayer(); stopTick(); show("s-home");
@@ -2821,7 +2856,7 @@ function renderRanking() {
       ? rows.map((r) => `<div class="rk-row${r.me ? " me" : ""}">${rkBadgeHtml(r.rank)}<span class="rk-id">${esc(r.id)}</span><span class="rk-val">${r.value}${unit}</span></div>`).join("")
       : `<div class="rk-empty">아직 등록된 계정이 없습니다</div>`;
   }
-  if (upd) upd.textContent = "";
+  if (upd) upd.textContent = "랭킹은 매일 자정 업데이트 됩니다.";
   if (bar) {
     const mine = data.me && data.me[RK.tab];
     if (mine) {
@@ -3694,9 +3729,9 @@ async function tqResult() {
 }
 
 const STAR_POP = {
-  beginner: { cls: "bronze", stars: 1 },
-  inter: { cls: "silver", stars: 3 },
-  recall: { cls: "gold", stars: 5 },
+  beginner: { cls: "bronze", stars: 1, title: "초급 테스트 완료!" },
+  inter: { cls: "silver", stars: 3, title: "중급 테스트 완료!" },
+  recall: { cls: "gold", stars: 5, title: "고급 테스트 완료!" },
 };
 
 function tqCelebrate(mode, starsEarned = 0) {
@@ -3705,7 +3740,21 @@ function tqCelebrate(mode, starsEarned = 0) {
   const m = STAR_POP[mode] || STAR_POP[TQ.mode] || STAR_POP.beginner;
   const med = document.getElementById("tcele-med");
   if (med) med.innerHTML = `<svg class="tcele-med-ic ${m.cls}" aria-hidden="true"><use href="#i-fstar"/></svg>`;
-  $("#tcele-t").textContent = starsEarned > 0 ? `별 ${starsEarned}개 획득!` : "테스트 통과!";
+  const tEl = $("#tcele-t");
+  const subEl = $("#tcele-sub");
+  if (tEl) {
+    tEl.textContent = m.title;
+    tEl.classList.toggle("only", !(starsEarned > 0));
+  }
+  if (subEl) {
+    if (starsEarned > 0) {
+      subEl.textContent = `별 ${starsEarned}개 획득!`;
+      subEl.hidden = false;
+    } else {
+      subEl.textContent = "";
+      subEl.hidden = true;
+    }
+  }
   box.hidden = false;
   const close = () => { box.hidden = true; };
   $("#tcele-cta").onclick = close;
@@ -3923,6 +3972,7 @@ async function submitAuthLogin(e) {
     }
     S.progress = null;
     S.notes = { sentences: [], words: [] };
+    TM.day = ""; TM.secs = 0; TM.sent = false; TM.sending = false;
     if (typeof HEARD !== "undefined") HEARD.clear();
     showSplash();
     hideAuthGate();
@@ -3940,6 +3990,7 @@ async function logoutAccount() {
   S.account = null;
   S.progress = null;
   S.notes = { sentences: [], words: [] };
+  TM.day = ""; TM.secs = 0; TM.sent = false; TM.sending = false;
   if (typeof HEARD !== "undefined") HEARD.clear();
   show("s-home");
   renderSettings();
