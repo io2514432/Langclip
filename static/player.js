@@ -43,7 +43,8 @@ async function openVideo(v, idx = 0, opts) {
   setSubClass();
   show("s-play");
   selectSeg(S.idx, true);
-  TM.secs = (v.stage && v.stage.secs) || 0;
+  if (typeof syncLocalStudyTime === "function") syncLocalStudyTime(v.stage);
+  if (typeof flushLocalGoals === "function") flushLocalGoals();
   paintGoals();
   nudgeLabel();
   await mountPlayer(v.yt);
@@ -86,6 +87,9 @@ const STAGE = { skip: 0 };
 
 async function stageEvent(kind, idx) {
   if (!S.cur) return null;
+  if (typeof recordLocalStageEvent === "function" && (kind === "listen" || kind === "shadow")) {
+    return recordLocalStageEvent(kind, S.cur.id, idx);
+  }
   const key = `${S.cur.id}:${kind}:${idx}`;
   if (HEARD.has(key)) return null;
   HEARD.add(key);

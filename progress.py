@@ -1052,7 +1052,7 @@ def stage_of(vid: str = "", n_segs: int = 0) -> dict:
             "stage1": bool(rec.get("ok")) or (time_ok and listen_ok and shadow_ok)}
 
 
-def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
+def stage_event(vid: str, kind: str, idx: int = -1, n_segs: int = 0, items: list | None = None) -> dict:
     """Stage 1(오늘 학습) 전체 영상 통합 진행 기록.
     조건 = 학습시간 3분 + 10문장 이상 청취 + 섀도잉 3문장 이상."""
     d = _stage()
@@ -1070,10 +1070,16 @@ def stage_event(vid: str, kind: str, idx: int, n_segs: int = 0) -> dict:
         rec["secs"] = min(GOAL_SECS, int(rec.get("secs", 0)) + add)
     else:
         key = "listen" if kind == "listen" else "shadow"
-        i = int(idx)
-        token = f"{vid}:{i}"
-        if i >= 0 and token not in rec[key]:
-            rec[key].append(token)
+        if isinstance(items, (list, tuple)) and len(items) > 0:
+            for raw in items[:200]:
+                token = str(raw).strip()
+                if token and token not in rec[key]:
+                    rec[key].append(token)
+        else:
+            i = int(idx)
+            token = f"{vid}:{i}"
+            if i >= 0 and token not in rec[key]:
+                rec[key].append(token)
     if len(rec["listen"]) >= LISTEN_GOAL and len(rec["shadow"]) >= SHADOW_GOAL and int(rec.get("secs", 0)) >= GOAL_SECS:
         rec["ok"] = True
     d[day][DAILY_KEY] = rec

@@ -1371,7 +1371,9 @@ def progress_event(payload: dict):
     v = d["videos"].get(vid) or get_video(vid)
     kind = str(payload.get("kind") or "listen")
     arg = int(payload.get("secs", 0)) if kind == "time" else int(payload.get("idx", -1))
-    return {"ok": True, **prog.stage_event(vid, kind, arg, len(v["segs"]))}
+    raw_items = payload.get("items")
+    items = raw_items if isinstance(raw_items, list) else None
+    return {"ok": True, **prog.stage_event(vid, kind, arg, len(v["segs"]), items=items)}
 
 
 @app.get("/api/review")

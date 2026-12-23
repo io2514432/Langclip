@@ -530,8 +530,8 @@ function checkCelebrate() {
   $("#cele-n").textContent = days;
   $("#cele-flame").className = "cele-flame " + lvl;
   $("#cele-msg").innerHTML = done
-    ? "모든 문장을 완벽하게 익혔어요.<br>내일도 이어가요."
-    : "오늘 학습을 완료했어요.<br>내일도 이어가요.";
+    ? "모든 문장을 완벽하게 익혔어요.<br>내일도 아니모!"
+    : "오늘 학습을 완료했어요.<br>내일도 아니모!";
   $("#cele-cta").textContent = "확인";
   $("#cele-cta").dataset.kind = "close";
   box.hidden = false;
@@ -1148,13 +1148,37 @@ async function savePhraseNow() {
 }
 
 /* ================= 오늘 학습 목표 ================= */
-const TM = { day: "", secs: 0, sent: false, sending: false, act: 0, started: 0 };
+const TM = {
+  day: "", secs: 0, sent: false, sending: false, act: 0, started: 0,
+  listen: [], listenSent: false, listenSending: false,
+  shadow: [], shadowSent: false, shadowSending: false,
+};
 
 function localTodayKey() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 function studySecsKey(day) {
   return acctPrefix() + "lc_study_secs:" + day;
+}
+function studyListKey(kind, day) {
+  return acctPrefix() + "lc_study_" + kind + ":" + day;
+}
+function mergeUniqueStrings(a, b) {
+  const out = [];
+  const seen = new Set();
+  const add = (arr) => {
+    if (!Array.isArray(arr)) return;
+    for (let i = 0; i < arr.length; i++) {
+      const s = String(arr[i] || "").trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        out.push(s);
+      }
+    }
+  };
+  add(a);
+  add(b);
+  return out;
 }
 function loadLocalStudySecs(day) {
   try {
@@ -1165,23 +1189,131 @@ function loadLocalStudySecs(day) {
 function saveLocalStudySecs(day, secs) {
   try { localStorage.setItem(studySecsKey(day), String(Math.min(180, Math.max(0, Math.floor(secs))))); } catch (e) {}
 }
+function loadLocalStudyList(kind, day) {
+  try {
+    const raw = localStorage.getItem(studyListKey(kind, day));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return mergeUniqueStrings(parsed, []);
+  } catch (e) { return []; }
+}
+function saveLocalStudyList(kind, day, arr) {
+  try { localStorage.setItem(studyListKey(kind, day), JSON.stringify(mergeUniqueStrings(arr, []))); } catch (e) {}
+}
+function resetLocalStudyState() {
+  TM.day = "";
+  TM.secs = 0; TM.sent = false; TM.sending = false;
+  TM.listen = []; TM.listenSent = false; TM.listenSending = false;
+  TM.shadow = []; TM.shadowSent = false; TM.shadowSending = false;
+}
 function syncLocalStudyTime(stage) {
   const day = localTodayKey();
   if (TM.day !== day) {
     TM.day = day;
     TM.secs = loadLocalStudySecs(day);
+    TM.listen = loadLocalStudyList("listen", day);
+    TM.shadow = loadLocalStudyList("shadow", day);
     TM.sent = false;
     TM.sending = false;
+    TM.listenSent = false;
+    TM.listenSending = false;
+    TM.shadowSent = false;
+    TM.shadowSending = false;
   }
   const srvSecs = (stage && Number(stage.secs)) || 0;
-  if (srvSecs > TM.secs) {
-    TM.secs = Math.min(180, srvSecs);
+  const best = Math.min(180, Math.max(TM.secs, loadLocalStudySecs(day), srvSecs));
+  if (best !== TM.secs) {
+    TM.secs = best;
     saveLocalStudySecs(day, TM.secs);
+  }
+  const mergedListen = mergeUniqueStrings(TM.listen, loadLocalStudyList("listen", day));
+  if (mergedListen.length !== TM.listen.length) {
+    TM.listen = mergedListen;
+    saveLocalStudyList("listen", day, TM.listen);
+  }
+  const mergedShadow = mergeUniqueStrings(TM.shadow, loadLocalStudyList("shadow", day));
+  if (mergedShadow.length !== TM.shadow.length) {
+    TM.shadow = mergedShadow;
+    saveLocalStudyList("shadow", day, TM.shadow);
   }
   if (stage && stage.time_ok) {
     TM.secs = Math.max(TM.secs, stage.goal || 180);
     TM.sent = true;
   }
+  if (stage && stage.listen_ok) TM.listenSent = true;
+  if (stage && stage.shadow_ok) TM.shadowSent = true;
+}
+
+async function flushLocalGoals() {
+  if (!S.cur) return null;
+  const st = S.cur.stage || {};
+  syncLocalStudyTime(st);
+  const vid = S.cur.id;
+  const timeGoal = st.goal || 180;
+  const listenGoal = st.listen_goal || 10;
+  const shadowGoal = st.shadow_goal || 3;
+  const jobs = [];
+  if (TM.secs >= timeGoal && !TM.sent && !TM.sending) {
+    TM.sending = true;
+    jobs.push(
+      postStudyTime(timeGoal)
+        .then((r) => { if (r) TM.sent = true; return r; })
+        .finally(() => { TM.sending = false; })
+    );
+  }
+  if (TM.listen.length >= listenGoal && !TM.listenSent && !TM.listenSending) {
+    TM.listenSending = true;
+    jobs.push(
+      jsonPost("/api/progress/event", { vid, kind: "listen", items: TM.listen.slice() })
+        .then((r) => { TM.listenSent = true; applyStage(r); return r; })
+        .catch(() => null)
+        .finally(() => { TM.listenSending = false; })
+    );
+  }
+  if (TM.shadow.length >= shadowGoal && !TM.shadowSent && !TM.shadowSending) {
+    TM.shadowSending = true;
+    jobs.push(
+      jsonPost("/api/progress/event", { vid, kind: "shadow", items: TM.shadow.slice() })
+        .then((r) => { TM.shadowSent = true; applyStage(r); return r; })
+        .catch(() => null)
+        .finally(() => { TM.shadowSending = false; })
+    );
+  }
+  if (!jobs.length) return null;
+  const res = await Promise.all(jobs);
+  return res.filter(Boolean).pop() || null;
+}
+
+async function recordLocalStageEvent(kind, vid, idx) {
+  if (!vid || (kind !== "listen" && kind !== "shadow")) return null;
+  const i = Number(idx);
+  if (!Number.isFinite(i) || i < 0) return null;
+  const st = (S.cur && S.cur.stage) || {};
+  syncLocalStudyTime(st);
+  const token = `${vid}:${i}`;
+  const list = kind === "listen" ? TM.listen : TM.shadow;
+  if (!list.includes(token)) {
+    list.push(token);
+    saveLocalStudyList(kind, TM.day, list);
+  }
+  paintGoals();
+  const goal = kind === "listen" ? (st.listen_goal || 10) : (st.shadow_goal || 3);
+  const sentKey = kind === "listen" ? "listenSent" : "shadowSent";
+  const sendingKey = kind === "listen" ? "listenSending" : "shadowSending";
+  if (list.length >= goal && !TM[sentKey] && !TM[sendingKey]) {
+    TM[sendingKey] = true;
+    try {
+      const r = await jsonPost("/api/progress/event", { vid, kind, items: list.slice() });
+      TM[sentKey] = true;
+      applyStage(r);
+      return r;
+    } catch (e) {
+      return null;
+    } finally {
+      TM[sendingKey] = false;
+    }
+  }
+  return null;
 }
 
 function goalState() {
@@ -1192,10 +1324,10 @@ function goalState() {
   return {
     secs: TM.secs,
     goal: st.goal || 180,
-    listen: st.listen || 0,
+    listen: Math.max(TM.listen.length, Number(st.listen) || 0),
     listenGoal,
     n: listenGoal,
-    shadow: st.shadow || 0,
+    shadow: Math.max(TM.shadow.length, Number(st.shadow) || 0),
     shadowGoal,
   };
 }
@@ -4006,7 +4138,7 @@ async function submitAuthLogin(e) {
     }
     S.progress = null;
     S.notes = { sentences: [], words: [] };
-    TM.day = ""; TM.secs = 0; TM.sent = false; TM.sending = false;
+    resetLocalStudyState();
     if (typeof HEARD !== "undefined") HEARD.clear();
     showSplash();
     hideAuthGate();
@@ -4024,7 +4156,7 @@ async function logoutAccount() {
   S.account = null;
   S.progress = null;
   S.notes = { sentences: [], words: [] };
-  TM.day = ""; TM.secs = 0; TM.sent = false; TM.sending = false;
+  resetLocalStudyState();
   if (typeof HEARD !== "undefined") HEARD.clear();
   show("s-home");
   renderSettings();
@@ -4201,7 +4333,7 @@ function setStreak(days, todayDone) {
   if (badge) badge.classList.toggle("on", n > 0);
   const b = $("#streak-days");
   if (b) {
-    if (n > 0 && todayDone) b.textContent = n + "일째 연속 학습 중";
+    if (n > 0 && todayDone) b.innerHTML = `<span class="streak-num">${n}일째</span> 연속 학습 중`;
     else if (n > 0) b.textContent = (n + 1) + "일째 연속 학습에 도전하세요!";
     else b.textContent = "오늘의 추천 영상을 확인해보세요!";
     b.classList.toggle("is-zero", n === 0);
