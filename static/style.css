@@ -2990,4 +2990,4 @@ body.tab-settings .screens{height:100%}
   font-family:inherit;font-size:12.5px;font-weight:700;color:#94A3B8;text-decoration:underline;
   text-underline-offset:3px;cursor:pointer}
 .mdev-reset:active{color:#EF4444}
-.streak-num{color:var(--brand,#0095F6)}
+.streak-h b .streak-num{color:var(--brand,#0095F6);font-size:inherit;font-weight:inherit;font-family:inherit;letter-spacing:inherit}
